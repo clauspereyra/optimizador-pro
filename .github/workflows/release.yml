@@ -1,0 +1,63 @@
+# Publica una versión nueva del plugin.
+# Se dispara al subir una etiqueta tipo v2.9.1 (o a mano desde la pestaña Actions).
+# Arma optimizador-pro-X.Y.Z.zip con la carpeta optimizador-pro/ y crea la Release con el zip adjunto.
+# Todos los WordPress con el plugin la ven en Plugins en unas horas (o al tocar "Comprobar de nuevo").
+name: Publicar versión
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leer la versión del plugin
+        id: v
+        run: |
+          VERSION=$(grep -m1 -E '^\s*\*\s*Version:' optimizador-pro/optimizador-pro.php | sed -E 's/.*Version:\s*//' | tr -d '\r ')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
+            echo "::error::La etiqueta ${GITHUB_REF_NAME} no coincide con 'Version: $VERSION' de optimizador-pro.php"
+            exit 1
+          fi
+          CONST=$(grep -m1 "OPRO_VERSION'" optimizador-pro/optimizador-pro.php | sed -E "s/.*'OPRO_VERSION',\s*'([^']+)'.*/\1/")
+          if [ "$CONST" != "$VERSION" ]; then
+            echo "::error::OPRO_VERSION ($CONST) no coincide con Version ($VERSION)"
+            exit 1
+          fi
+
+      - name: Armar el zip
+        run: |
+          zip -rq "optimizador-pro-${{ steps.v.outputs.version }}.zip" optimizador-pro -x '*.DS_Store' '*/.git*'
+
+      - name: Notas de la versión (del changelog de readme.txt)
+        run: |
+          awk -v v="${{ steps.v.outputs.version }}" '
+            $0 ~ "^= *"v" *=" {on=1; next}
+            on && /^= / {exit}
+            on {print}
+          ' optimizador-pro/readme.txt > notes.md
+          REQ_PHP=$(grep -m1 -E '^Requires PHP:' optimizador-pro/readme.txt | sed -E 's/.*:\s*//' | tr -d '\r')
+          TESTED=$(grep -m1 -E '^Tested up to:' optimizador-pro/readme.txt | sed -E 's/.*:\s*//' | tr -d '\r')
+          REQ=$(grep -m1 -E '^Requires at least:' optimizador-pro/readme.txt | sed -E 's/.*:\s*//' | tr -d '\r')
+          printf '\nRequires at least: %s\nRequires PHP: %s\nTested up to: %s\n' "$REQ" "$REQ_PHP" "$TESTED" >> notes.md
+          cat notes.md
+
+      - name: Crear la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.v.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" --clobber
+          else
+            gh release create "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" \
+              --title "Optimizador Pro ${{ steps.v.outputs.version }}" --notes-file notes.md --latest
+          fi

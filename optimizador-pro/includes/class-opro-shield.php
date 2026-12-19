@@ -20,13 +20,6 @@ class OPRO_Shield {
 	const STATS       = 'opro_shield_stats';
 
 	/**
-	 * Rangos en memoria (por pedido).
-	 *
-	 * @var array|null
-	 */
-	private static $ranges = null;
-
-	/**
 	 * Enganches.
 	 */
 	public static function init() {
@@ -58,7 +51,6 @@ class OPRO_Shield {
 			array(
 				'time'   => 0,
 				'n'      => 0,
-				'ranges' => array(),
 				'src'    => array(),
 				'err'    => '',
 			),
@@ -133,15 +125,20 @@ class OPRO_Shield {
 				$merged[] = $r;
 			}
 		}
+		$merged = array_slice( $merged, 0, 30000 );
+		if ( ! self::write_bin( $merged ) ) {
+			$prev['err'] = __( 'No se pudo guardar la lista en wp-content/opro-data (permisos de escritura).', 'optimizador-pro' );
+			update_option( self::LIST_OPTION, $prev, false );
+			return new WP_Error( 'opro_bl', $prev['err'] );
+		}
+		// v2.10: los rangos ya no van en la base (1,4 MB que se leían en cada visita): van a un archivo binario.
 		$state = array(
 			'time'   => time(),
 			'n'      => count( $merged ),
-			'ranges' => array_slice( $merged, 0, 30000 ),
 			'src'    => $ok,
 			'err'    => $errs ? sprintf( /* translators: %s: list */ __( 'No se pudo descargar: %s.', 'optimizador-pro' ), implode( ', ', $errs ) ) : '',
 		);
 		update_option( self::LIST_OPTION, $state, false );
-		self::$ranges = null;
 		return $state;
 	}
 
@@ -183,24 +180,86 @@ class OPRO_Shield {
 		if ( false === $l ) {
 			return false; // IPv6: las listas son de IPv4.
 		}
-		if ( null === self::$ranges ) {
-			$s            = self::bl_state();
-			self::$ranges = $s['ranges'];
+		// v2.10: búsqueda binaria directo sobre el archivo (unas 15 lecturas de 8 bytes; sin cargar la lista en memoria).
+		$file = self::bin_file();
+		$size = is_file( $file ) ? (int) filesize( $file ) : 0;
+		if ( $size < 8 ) {
+			return false;
 		}
-		$lo = 0;
-		$hi = count( self::$ranges ) - 1;
+		$fh = @fopen( $file, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( ! $fh ) {
+			return false;
+		}
+		$lo    = 0;
+		$hi    = intdiv( $size, 8 ) - 1;
+		$found = false;
 		while ( $lo <= $hi ) {
 			$mid = ( $lo + $hi ) >> 1;
-			$r   = self::$ranges[ $mid ];
-			if ( $l < $r[0] ) {
+			fseek( $fh, $mid * 8 );
+			$r = unpack( 'Na/Nb', (string) fread( $fh, 8 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+			if ( ! $r ) {
+				break;
+			}
+			if ( $l < $r['a'] ) {
 				$hi = $mid - 1;
-			} elseif ( $l > $r[1] ) {
+			} elseif ( $l > $r['b'] ) {
 				$lo = $mid + 1;
 			} else {
-				return true;
+				$found = true;
+				break;
 			}
 		}
-		return false;
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		return $found;
+	}
+
+	/**
+	 * Archivo binario de la lista negra: pares (inicio, fin) de 32 bits, ordenados (v2.10).
+	 *
+	 * @return string
+	 */
+	public static function bin_file() {
+		return trailingslashit( WP_CONTENT_DIR ) . 'opro-data/blocklist.bin';
+	}
+
+	/**
+	 * Guarda los rangos en el archivo binario (se escribe aparte y se renombra, así nunca se lee a medias).
+	 *
+	 * @param array $ranges Rangos ordenados array( inicio, fin ).
+	 * @return bool
+	 */
+	public static function write_bin( $ranges ) {
+		$dir = dirname( self::bin_file() );
+		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+			return false;
+		}
+		if ( ! is_file( $dir . '/index.php' ) ) {
+			@file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+		$bin = '';
+		foreach ( $ranges as $r ) {
+			$bin .= pack( 'NN', (int) $r[0], (int) $r[1] );
+		}
+		$tmp = self::bin_file() . '.' . wp_generate_password( 6, false, false ) . '.tmp';
+		if ( false === @file_put_contents( $tmp, $bin ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			return false;
+		}
+		return @rename( $tmp, self::bin_file() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename
+	}
+
+	/**
+	 * Pasa la lista vieja (guardada en la base) al archivo binario. Se llama al actualizar a la 2.10.
+	 */
+	public static function migrate_bin() {
+		$s = get_option( self::LIST_OPTION );
+		if ( ! is_array( $s ) || ! isset( $s['ranges'] ) ) {
+			return;
+		}
+		if ( is_array( $s['ranges'] ) && $s['ranges'] ) {
+			self::write_bin( $s['ranges'] );
+		}
+		unset( $s['ranges'] );
+		update_option( self::LIST_OPTION, $s, false );
 	}
 
 	/* =====================================================================
@@ -237,6 +296,18 @@ class OPRO_Shield {
 		$pay   = '#/(?:wc-api|ipn|[^/]*(?:webhook|notification|callback|mercadopago|stripe|paypal)[^/]*)(?:/|$)#i';
 		if ( isset( $_GET['wc-api'] ) || preg_match( $pay, $path ) || ( '' !== $route && preg_match( $pay, $route ) ) ) {
 			return;
+		}
+		// v2.10: WooCommerce (pago, carrito, cálculo de envío) nunca pasa por el bloqueo por país: el cliente puede
+		// estar de viaje y la geolocalización remota sumaba segundos a la primera compra.
+		$wc_route = '#^/?(?:wp-json/)?wc/#i';
+		if ( isset( $_GET['wc-ajax'] ) || preg_match( '#/wp-json/wc/#i', $path ) || ( '' !== $route && preg_match( $wc_route, ltrim( $route, '/' ) ) ) ) {
+			return;
+		}
+		if ( 'admin-ajax.php' === basename( $path ) ) {
+			$ajax = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+			if ( 0 === strpos( $ajax, 'woocommerce_' ) || 0 === strpos( $ajax, 'wc_' ) ) {
+				return;
+			}
 		}
 		$fw = class_exists( 'OPRO_Firewall' ) ? OPRO_Firewall::config() : array( 'skip_urls' => '' );
 		if ( OPRO_Firewall::uri_skipped( (string) $fw['skip_urls'] ) ) {

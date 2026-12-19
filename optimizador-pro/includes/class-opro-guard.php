@@ -107,7 +107,7 @@ class OPRO_Guard {
 					$link = esc_url_raw( $s['link'] );
 				}
 				if ( ! empty( $s['name'] ) && strlen( (string) $s['name'] ) > strlen( $title ) && ! preg_match( '/^CVE-/', (string) $s['name'] ) ) {
-					$title = wp_strip_all_tags( html_entity_decode( (string) $s['name'] ) );
+					$title = wp_strip_all_tags( html_entity_decode( (string) $s['name'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
 				}
 				if ( ! $desc && ! empty( $s['description'] ) ) {
 					$desc = wp_strip_all_tags( preg_replace( '/^\[\w+\]\s*/', '', (string) $s['description'] ) );

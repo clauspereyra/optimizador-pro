@@ -125,7 +125,7 @@ class OPRO_Selfheal {
 		}
 		$res = array();
 		foreach ( $out as $u ) {
-			$u = html_entity_decode( trim( $u ) );
+			$u = html_entity_decode( trim( $u ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 			if ( 0 === strpos( $u, '//' ) ) {
 				$u = ( is_ssl() ? 'https:' : 'http:' ) . $u;
 			} elseif ( 0 === strpos( $u, '/' ) ) {

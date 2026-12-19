@@ -28,6 +28,7 @@ class OPRO_Admin {
 		add_action( 'admin_post_opro_logs_csv', array( 'OPRO_Logs', 'csv' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'reinstall_notice' ) );
 		add_action( 'admin_notices', array( 'OPRO_Antispam', 'broken_notice' ) );
+		add_action( 'admin_notices', array( 'OPRO_Speed', 'fail_notice' ) );
 		add_action( 'network_admin_notices', array( __CLASS__, 'reinstall_notice' ) );
 		add_action( 'wp_ajax_opro_run_audit', array( __CLASS__, 'ajax_audit' ) );
 		add_action( 'wp_ajax_opro_apply_fix', array( __CLASS__, 'ajax_fix' ) );

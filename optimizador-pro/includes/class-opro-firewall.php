@@ -789,6 +789,10 @@ class OPRO_Firewall {
 	 * @param bool   $blocked Se bloqueó.
 	 */
 	public static function log( $ip, $hit, $blocked ) {
+		// v2.10: como mucho 30 escrituras del registro por minuto (el bloqueo sigue funcionando igual).
+		if ( 'test' !== $hit['rule'] && ! OPRO_Activity::allow_write( 'fw', 30 ) ) {
+			return;
+		}
 		$log = get_option( self::LOG, array() );
 		$log = is_array( $log ) ? $log : array();
 		$uri = isset( $_SERVER['REQUEST_URI'] ) ? substr( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), 0, 200 ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput

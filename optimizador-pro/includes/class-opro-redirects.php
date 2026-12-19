@@ -237,7 +237,7 @@ class OPRO_Redirects {
 			}
 		}
 		// Contador liviano: se guarda como mucho una vez por minuto por redirección.
-		if ( time() - (int) $r['last'] > 60 ) {
+		if ( time() - (int) $r['last'] > 60 && OPRO_Activity::allow_write( 'rhits', 10 ) ) { // v2.10: y como mucho 10 por minuto en todo el sitio.
 			$all = self::all();
 			if ( isset( $all[ $id ] ) ) {
 				$all[ $id ]['hits'] = (int) $all[ $id ]['hits'] + 1;
@@ -292,6 +292,10 @@ class OPRO_Redirects {
 		}
 		$path = (string) strtok( self::normalize( (string) wp_unslash( $_SERVER['REQUEST_URI'] ) ), '?' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		if ( '' === $path || strlen( $path ) > 200 || self::is_noise( $path ) ) {
+			return;
+		}
+		// v2.10: un escáner genera cientos de 404 por minuto; el registro se escribe como mucho 20 veces por minuto.
+		if ( ! OPRO_Activity::allow_write( 'r404', 20 ) ) {
 			return;
 		}
 		$log = get_option( self::LOG, array() );

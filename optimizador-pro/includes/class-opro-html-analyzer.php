@@ -355,7 +355,7 @@ class OPRO_HTML_Analyzer {
 			}
 		}
 		foreach ( $xp->query( '//*[@data-settings]' ) as $el ) {
-			$st = json_decode( html_entity_decode( $el->getAttribute( 'data-settings' ) ), true );
+			$st = json_decode( html_entity_decode( $el->getAttribute( 'data-settings' ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ), true );
 			if ( is_array( $st ) && ! empty( $st['background_video_link'] ) && preg_match( '#\.(mp4|webm|mov)(\?|$)#i', $st['background_video_link'] ) ) {
 				$src = $st['background_video_link'];
 				$data['videos'][ $src ] = array(
@@ -374,7 +374,7 @@ class OPRO_HTML_Analyzer {
 			}
 		}
 		foreach ( $xp->query( '//*[@data-settings]' ) as $el ) {
-			$settings = html_entity_decode( $el->getAttribute( 'data-settings' ) );
+			$settings = html_entity_decode( $el->getAttribute( 'data-settings' ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 			if ( false !== strpos( $settings, 'background_video_link' ) && false === strpos( $settings, 'background_video_fallback' ) ) {
 				$data['video_no_poster']++;
 			}
@@ -651,7 +651,7 @@ class OPRO_HTML_Analyzer {
 	 */
 	public static function parse_google_families( $href ) {
 		$out   = array();
-		$href  = html_entity_decode( $href );
+		$href  = html_entity_decode( $href, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 		$query = wp_parse_url( $href, PHP_URL_QUERY );
 		if ( ! $query ) {
 			return $out;

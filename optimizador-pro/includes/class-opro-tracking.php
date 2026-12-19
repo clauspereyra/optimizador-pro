@@ -173,6 +173,7 @@ class OPRO_Tracking {
 	public static function init() {
 		add_action( 'wp_ajax_opro_capi', array( __CLASS__, 'capi_receive' ) );
 		add_action( 'wp_ajax_nopriv_opro_capi', array( __CLASS__, 'capi_receive' ) );
+		add_action( 'opro_capi_flush', array( __CLASS__, 'flush_queue' ) );
 		$c = self::config();
 		if ( ( $c['ga4_on'] || $c['px_on'] || OPRO_Settings::on( 'gtm' ) ) && ! is_admin() ) {
 			add_action( 'wp_head', array( __CLASS__, 'head' ), 3 );
@@ -292,13 +293,7 @@ class OPRO_Tracking {
 		if ( '' === $ua || preg_match( '/bot|crawl|spider|lighthouse|headless|pagespeed/i', $ua ) ) {
 			wp_die( '', '', array( 'response' => 204 ) );
 		}
-		$ip  = class_exists( 'OPRO_Activity' ) ? OPRO_Activity::ip() : '';
-		$key = 'opro_capi_' . md5( $ip );
-		$n   = (int) get_transient( $key );
-		if ( $n >= 30 ) {
-			wp_die( '', '', array( 'response' => 204 ) );
-		}
-		set_transient( $key, $n + 1, 10 * MINUTE_IN_SECONDS );
+		$ip = class_exists( 'OPRO_Activity' ) ? OPRO_Activity::ip() : '';
 		$in = json_decode( (string) file_get_contents( 'php://input', false, null, 0, 2048 ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		if ( ! is_array( $in ) || ! in_array( $in['e'] ?? '', array( 'Lead', 'Contact', 'PageView' ), true ) || ! preg_match( '/^[a-z0-9]{8,40}$/', (string) ( $in['id'] ?? '' ) ) ) {
 			wp_die( '', '', array( 'response' => 204 ) );
@@ -308,9 +303,91 @@ class OPRO_Tracking {
 			wp_die( '', '', array( 'response' => 204 ) );
 		}
 		$event = self::event( $in['e'], $in['id'], $url, sanitize_text_field( (string) ( $in['l'] ?? '' ) ), $ip, $ua );
+		if ( 'PageView' === $in['e'] ) {
+			// v2.10: las visitas no se mandan una por una (cada vista hacía otro pedido a Meta y 3 escrituras en la base):
+			// van a una cola en un archivo y salen juntas cada 5 minutos.
+			self::enqueue( $event );
+			wp_die( '', '', array( 'response' => 204 ) );
+		}
+		$key = 'opro_capi_' . md5( $ip );
+		$n   = (int) get_transient( $key );
+		if ( $n >= 30 ) {
+			wp_die( '', '', array( 'response' => 204 ) );
+		}
+		set_transient( $key, $n + 1, 10 * MINUTE_IN_SECONDS );
 		self::send( array( $event ), false );
 		self::count( $in['e'] );
 		wp_die( '', '', array( 'response' => 204 ) );
+	}
+
+	/**
+	 * Archivo de la cola de visitas para Meta (v2.10).
+	 *
+	 * @return string
+	 */
+	public static function queue_file() {
+		return trailingslashit( WP_CONTENT_DIR ) . 'opro-data/capi-queue.jsonl';
+	}
+
+	/**
+	 * Agrega un evento a la cola (una línea JSON; sin tocar la base de datos).
+	 *
+	 * @param array $event Evento.
+	 */
+	private static function enqueue( $event ) {
+		$file = self::queue_file();
+		$dir  = dirname( $file );
+		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+			return;
+		}
+		if ( ! is_file( $dir . '/index.php' ) ) {
+			@file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+		if ( is_file( $file ) && filesize( $file ) > 2 * MB_IN_BYTES ) {
+			return; // Tope: si el envío está trabado (o alguien manda basura), no crece sin fin.
+		}
+		@file_put_contents( $file, wp_json_encode( $event ) . "\n", FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( ! wp_next_scheduled( 'opro_capi_flush' ) ) {
+			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, 'opro_capi_flush' );
+		}
+	}
+
+	/**
+	 * Manda la cola a Meta en lotes de hasta 500 eventos (cron).
+	 */
+	public static function flush_queue() {
+		$file = self::queue_file();
+		if ( ! is_file( $file ) ) {
+			return;
+		}
+		$work = $file . '.sending';
+		if ( ! is_file( $work ) && ! @rename( $file, $work ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename
+			return;
+		}
+		$lines  = (array) @file( $work, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$events = array();
+		$old    = time() - 6 * DAY_IN_SECONDS; // Meta no acepta eventos de más de 7 días.
+		foreach ( $lines as $l ) {
+			$e = json_decode( (string) $l, true );
+			if ( is_array( $e ) && isset( $e['event_name'], $e['event_time'] ) && (int) $e['event_time'] > $old ) {
+				$events[] = $e;
+			}
+		}
+		$sent = 0;
+		foreach ( array_chunk( $events, 500 ) as $batch ) {
+			$r = self::send( $batch, true );
+			if ( is_wp_error( $r ) ) {
+				break; // Lo que no salió se pierde (las visitas no son críticas); la prueba de conexión muestra el error.
+			}
+			$sent += count( $batch );
+		}
+		@unlink( $work ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+		if ( $sent ) {
+			self::count( 'PageView', $sent );
+		}
+		if ( is_file( $file ) && ! wp_next_scheduled( 'opro_capi_flush' ) ) {
+			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, 'opro_capi_flush' );
+		}
 	}
 
 	/**
@@ -413,11 +490,11 @@ class OPRO_Tracking {
 	 *
 	 * @param string $name Evento.
 	 */
-	private static function count( $name ) {
+	private static function count( $name, $n = 1 ) {
 		$s   = get_option( self::STATS, array() );
 		$s   = is_array( $s ) ? $s : array();
 		$day = wp_date( 'Y-m-d' );
-		$s[ $day ][ $name ] = ( isset( $s[ $day ][ $name ] ) ? $s[ $day ][ $name ] : 0 ) + 1;
+		$s[ $day ][ $name ] = ( isset( $s[ $day ][ $name ] ) ? $s[ $day ][ $name ] : 0 ) + (int) $n;
 		ksort( $s );
 		update_option( self::STATS, array_slice( $s, -30, null, true ), false );
 	}

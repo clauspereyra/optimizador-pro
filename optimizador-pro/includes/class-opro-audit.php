@@ -1807,7 +1807,7 @@ class OPRO_Audit {
 		foreach ( array_slice( $m[1], 0, 3 ) as $id ) {
 			if ( preg_match_all( '#\.elementor-element-' . preg_quote( $id, '#' ) . '(?![a-z0-9-])[^{]*\{[^}]*background-image:\s*url\(\s*["\']?([^"\')]+)#i', $css, $bg ) ) {
 				foreach ( $bg[1] as $u ) {
-					$u = html_entity_decode( trim( $u ) );
+					$u = html_entity_decode( trim( $u ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 					if ( preg_match( '#\.(jpe?g|png|webp|avif)(\?|$)#i', $u ) && ! $this->is_logo_like( $u ) ) {
 						return esc_url_raw( 0 === strpos( $u, '//' ) ? 'https:' . $u : $u );
 					}
@@ -2083,7 +2083,7 @@ class OPRO_Audit {
 				}
 			}
 			foreach ( array_slice( array_unique( $cands ), 0, 2 ) as $css_url ) {
-				$css_url = html_entity_decode( 0 === strpos( $css_url, '//' ) ? 'https:' . $css_url : $css_url );
+				$css_url = html_entity_decode( 0 === strpos( $css_url, '//' ) ? 'https:' . $css_url : $css_url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 				if ( ! $this->is_own_url( $css_url ) ) {
 					continue;
 				}
@@ -2096,7 +2096,7 @@ class OPRO_Audit {
 		// 2) Estilos inline con background-image.
 		$html = html_entity_decode( $html, ENT_QUOTES, 'UTF-8' );
 		if ( preg_match( '#background-image:\s*url\(\s*["\']?(https?://[^"\')]+\.(?:jpe?g|png|webp|avif))#i', $html, $bg ) ) {
-			return esc_url_raw( html_entity_decode( $bg[1] ) );
+			return esc_url_raw( html_entity_decode( $bg[1], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
 		}
 		// 3) Primera imagen grande que no sea logo.
 		if ( preg_match_all( '#<img[^>]+src=["\'](https?://[^"\']+\.(?:jpe?g|png|webp|avif))["\'][^>]*>#i', $html, $imgs ) ) {

@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.9.1
+Stable tag: 2.10.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,17 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.10.0 =
+* Rendimiento: la lista negra (Spamhaus y StopForumSpam) ya no se carga entera en cada visita (1,4 MB y unos 15 MB de memoria). Ahora vive en un archivo binario y se busca directamente en el archivo.
+* Rendimiento: el bloqueo de envíos por país ya no frena WooCommerce (pago, carrito, envíos), y la consulta del país tarda como mucho 2,5 s (antes hasta 6 s).
+* Rendimiento: las visitas que se mandan a Meta por el servidor (API de conversiones) van en lotes cada 5 minutos, en vez de un pedido extra y 3 escrituras en la base por cada vista.
+* Rendimiento: las opciones del plugin que se leen en cada visita se piden en una sola consulta (antes eran hasta 16).
+* Rendimiento: bajo ataque, los registros del firewall, de los 404 y de las redirecciones se escriben como mucho 20 a 30 veces por minuto, así no saturan la base de datos.
+* Optimizaciones: si una página tiene un HTML tan grande que una optimización no se puede aplicar (por ejemplo, ocultar correos), el panel lo avisa en vez de fallar en silencio.
+* Optimizaciones: si una expresión regular falla por un script en línea enorme, el paso se reintenta apartando ese script, así por ejemplo los correos se ocultan igual.
+* Compatibilidad: PHP 8.1 a 8.4 (html_entity_decode y fputcsv con parámetros explícitos). La exportación CSV de Registros también neutraliza celdas que empiezan con tabulador, retorno o |.
+* Actualizaciones: los sitios leen un update.json de cada Release, sin pasar por la API de GitHub (que en hosting compartido se agota). La ventana "Ver detalles" muestra la descripción y la fecha.
 
 = 2.9.1 =
 * Seguridad: las actualizaciones van firmadas. Cada sitio revisa la firma (Ed25519) y que ningún archivo esté cambiado, de más o de menos, antes de instalar. Aunque alguien tomara la cuenta de GitHub, no puede publicar una versión que los sitios acepten.

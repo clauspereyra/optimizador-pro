@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.9.1
+ * Version:           2.10.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.9.1' );
+define( 'OPRO_VERSION', '2.10.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -39,6 +39,14 @@ function opro_autoload( $class ) {
 	}
 }
 spl_autoload_register( 'opro_autoload' );
+
+// v2.10: las opciones que se leen en cada visita y pueden no existir (módulos nunca configurados) se piden juntas:
+// una consulta en vez de unas 16 (sin caché de objetos, WordPress buscaba cada opción inexistente por separado).
+if ( function_exists( 'wp_prime_option_caches' ) ) {
+	wp_prime_option_caches(
+		array( 'opro_fw', 'opro_bl_on', 'opro_fw_bans', 'opro_schema_extra', 'opro_consent', 'opro_login', 'opro_pagecache', 'opro_webp', 'opro_mr_moves_on', 'opro_tracking', 'opro_antispam', 'opro_mailguard', 'opro_force_https', 'opro_redirects', 'opro_verify', 'opro_snippets', 'opro_db_version', 'opro_ts_broken', 'opro_seo_home', 'opro_gfonts', 'opro_gfonts_queue', 'opro_gfonts_failed' )
+	);
+}
 
 // Firewall: solo se carga si está activo (o hay IPs bloqueadas). Corre antes que el resto de los plugins.
 if ( OPRO_Firewall::needed() ) {
@@ -196,6 +204,10 @@ function opro_maybe_upgrade() {
 				}
 				update_option( 'opro_mail_log', $log, false );
 			}
+		}
+		if ( '' === $from || version_compare( $from, '2.10.0', '<' ) ) {
+			// La lista negra pasa de la base (1,4 MB) a un archivo binario.
+			OPRO_Shield::migrate_bin();
 		}
 	} catch ( \Throwable $e ) {
 		// Nunca romper el sitio por una tarea de actualización.

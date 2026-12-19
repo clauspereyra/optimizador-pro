@@ -366,13 +366,16 @@ class OPRO_Antispam {
 			return (string) $v;
 		}
 		$cc = '';
-		$r  = wp_remote_get( 'https://api.country.is/' . rawurlencode( $ip ), array( 'timeout' => 3 ) );
+		// v2.10: como mucho 2,5 s en total entre los dos servicios (antes podían ser 6 s).
+		$t0 = microtime( true );
+		$r  = wp_remote_get( 'https://api.country.is/' . rawurlencode( $ip ), array( 'timeout' => 2 ) );
 		if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
 			$d  = json_decode( (string) wp_remote_retrieve_body( $r ), true );
 			$cc = isset( $d['country'] ) ? strtoupper( (string) $d['country'] ) : '';
 		}
-		if ( '' === $cc ) {
-			$r = wp_remote_get( 'https://ipapi.co/' . rawurlencode( $ip ) . '/country/', array( 'timeout' => 3 ) );
+		$left = 2.5 - ( microtime( true ) - $t0 );
+		if ( '' === $cc && $left >= 0.5 ) {
+			$r = wp_remote_get( 'https://ipapi.co/' . rawurlencode( $ip ) . '/country/', array( 'timeout' => $left ) );
 			if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
 				$cc = strtoupper( trim( (string) wp_remote_retrieve_body( $r ) ) );
 			}

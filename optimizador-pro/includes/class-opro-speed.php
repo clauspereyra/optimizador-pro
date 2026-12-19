@@ -132,35 +132,43 @@ class OPRO_Speed {
 		}
 		$orig = $html;
 		try {
+			// v2.10: cada paso se revisa; si una expresión regular falla (HTML enorme), queda anotado y el panel avisa.
 			if ( OPRO_Settings::on( 'local_gfonts' ) && class_exists( 'OPRO_Fonts' ) ) {
-				$html = OPRO_Fonts::rewrite( $html );
+				$html = self::step( 'local_gfonts', $html, array( 'OPRO_Fonts', 'rewrite' ) );
 			}
 			if ( OPRO_Settings::on( 'unused_icons' ) ) {
-				$html = self::strip_unused_icons( $html );
+				$html = self::step( 'unused_icons', $html, array( __CLASS__, 'strip_unused_icons' ) );
 			}
 			if ( OPRO_Settings::on( 'lazy_iframes' ) ) {
-				$html = self::lazy_videos( self::lazy_iframes( $html ) );
+				$html = self::step( 'lazy_iframes', $html, array( __CLASS__, 'lazy_iframes' ) );
+				$html = self::step( 'lazy_iframes', $html, array( __CLASS__, 'lazy_videos' ) );
 			}
 			if ( OPRO_Settings::on( 'async_css' ) ) {
-				$html = self::async_css( $html );
+				$html = self::step( 'async_css', $html, array( __CLASS__, 'async_css' ) );
 			}
 			if ( OPRO_Settings::on( 'delay_third' ) ) {
-				$html = self::delay_scripts( $html );
+				$html = self::step( 'delay_third', $html, array( __CLASS__, 'delay_scripts' ) );
 			}
 			if ( OPRO_Settings::on( 'img_dimensions' ) ) {
-				$html = self::img_dimensions( $html );
+				$html = self::step( 'img_dimensions', $html, array( __CLASS__, 'img_dimensions' ) );
 			}
 			if ( OPRO_WebP::html_mode() ) {
-				$html = OPRO_WebP::rewrite( $html );
+				$html = self::step( 'webp', $html, array( 'OPRO_WebP', 'rewrite' ) );
 			}
 			if ( OPRO_Settings::on( 'link_phones' ) ) {
-				$html = self::link_phones( $html );
+				$html = self::step( 'link_phones', $html, array( __CLASS__, 'link_phones' ) );
 			}
 			if ( OPRO_Settings::on( 'hide_placeholders' ) ) {
-				$html = preg_replace( '#<img\b[^>]*\bsrc\s*=\s*["\'][^"\']*(?:placehold\.co|placehold\.it|via\.placeholder\.com|placeholder\.com|dummyimage\.com|picsum\.photos)[^"\']*["\'][^>]*>#i', '', $html );
+				$html = self::step(
+					'hide_placeholders',
+					$html,
+					function ( $h ) {
+						return preg_replace( '#<img\b[^>]*\bsrc\s*=\s*["\'][^"\']*(?:placehold\.co|placehold\.it|via\.placeholder\.com|placeholder\.com|dummyimage\.com|picsum\.photos)[^"\']*["\'][^>]*>#i', '', $h );
+					}
+				);
 			}
 			if ( OPRO_Settings::on( 'hide_contacts' ) ) {
-				$html = self::hide_contacts( $html ); // Al final: después de crear los enlaces tel:.
+				$html = self::step( 'hide_contacts', $html, array( __CLASS__, 'hide_contacts' ) ); // Al final: después de crear los enlaces tel:.
 			}
 		} catch ( \Throwable $e ) {
 			return $orig; // Ante cualquier error, la página sale tal cual.
@@ -171,6 +179,124 @@ class OPRO_Speed {
 		$pos = strripos( $html, '</body>' );
 		$tag = '<!-- data-opro-processed -->';
 		return false === $pos ? $html : substr( $html, 0, $pos ) . $tag . substr( $html, $pos );
+	}
+
+	/**
+	 * Corre un paso del procesado y anota si una expresión regular falló (v2.10).
+	 * Antes, con scripts en línea muy grandes, algunos pasos devolvían la página sin cambios y nadie se enteraba
+	 * (por ejemplo, los correos quedaban visibles para los bots).
+	 *
+	 * @param string   $name Paso.
+	 * @param string   $html HTML.
+	 * @param callable $fn   Función.
+	 * @return string
+	 */
+	private static function step( $name, $html, $fn ) {
+		preg_match( '/^/', '' ); // Deja preg_last_error() en cero.
+		$out = call_user_func( $fn, $html );
+		$err = preg_last_error();
+		if ( is_string( $out ) && '' !== $out && PREG_NO_ERROR === $err ) {
+			return $out;
+		}
+		// Segundo intento: se apartan los scripts y estilos en línea enormes (se buscan con strpos, sin expresiones
+		// regulares) y el paso corre sobre el resto de la página. Es lo que suele hacer fallar a las expresiones.
+		$parked = array();
+		$light  = self::park_big_blocks( $html, $parked );
+		if ( $parked ) {
+			preg_match( '/^/', '' );
+			$out2 = call_user_func( $fn, $light );
+			if ( is_string( $out2 ) && '' !== $out2 && PREG_NO_ERROR === preg_last_error() ) {
+				$back = strtr( $out2, $parked );
+				if ( is_string( $back ) && '' !== $back ) {
+					return $back;
+				}
+			}
+		}
+		self::note_fail( $name, $err );
+		return ( is_string( $out ) && '' !== $out ) ? $out : $html;
+	}
+
+	/**
+	 * Reemplaza el contenido de los <script> y <style> en línea de más de 50 KB por una marca (v2.10).
+	 *
+	 * @param string $html   HTML.
+	 * @param array  $parked Marca => contenido original (se completa).
+	 * @return string
+	 */
+	private static function park_big_blocks( $html, &$parked ) {
+		$out = '';
+		$pos = 0;
+		$len = strlen( $html );
+		while ( $pos < $len ) {
+			$a = stripos( $html, '<script', $pos );
+			$b = stripos( $html, '<style', $pos );
+			if ( false === $a && false === $b ) {
+				break;
+			}
+			$start = ( false === $a ) ? $b : ( ( false === $b ) ? $a : min( $a, $b ) );
+			$tag   = ( $start === $a ) ? 'script' : 'style';
+			$open  = strpos( $html, '>', $start );
+			if ( false === $open ) {
+				break;
+			}
+			$close = stripos( $html, '</' . $tag, $open );
+			if ( false === $close ) {
+				break;
+			}
+			$body = substr( $html, $open + 1, $close - $open - 1 );
+			$out .= substr( $html, $pos, $open + 1 - $pos );
+			if ( strlen( $body ) > 51200 ) {
+				$mark            = '/*opro-big-' . count( $parked ) . '-' . wp_rand() . '*/';
+				$parked[ $mark ] = $body;
+				$out            .= $mark;
+			} else {
+				$out .= $body;
+			}
+			$pos = $close;
+		}
+		return $out . substr( $html, $pos );
+	}
+
+	/**
+	 * Anota un paso que falló (como mucho una vez por hora por paso).
+	 *
+	 * @param string $name Paso.
+	 * @param int    $err  preg_last_error().
+	 */
+	private static function note_fail( $name, $err ) {
+		$log = get_option( 'opro_html_fail', array() );
+		$log = is_array( $log ) ? $log : array();
+		if ( isset( $log[ $name ] ) && time() - (int) $log[ $name ]['time'] < HOUR_IN_SECONDS ) {
+			return;
+		}
+		$uri          = isset( $_SERVER['REQUEST_URI'] ) ? substr( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), 0, 200 ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$log[ $name ] = array(
+			'time' => time(),
+			'uri'  => $uri,
+			'err'  => (int) $err,
+		);
+		update_option( 'opro_html_fail', $log, false );
+	}
+
+	/**
+	 * Aviso en el panel si en la última semana algún paso no se pudo aplicar.
+	 */
+	public static function fail_notice() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! current_user_can( 'manage_options' ) || ! isset( $_GET['page'] ) || 0 !== strpos( sanitize_key( wp_unslash( $_GET['page'] ) ), 'optimizador' ) ) {
+			return;
+		}
+		$log = get_option( 'opro_html_fail', array() );
+		$bad = array();
+		foreach ( (array) $log as $name => $e ) {
+			if ( is_array( $e ) && time() - (int) $e['time'] < WEEK_IN_SECONDS ) {
+				$bad[] = $name . ' (' . $e['uri'] . ')';
+			}
+		}
+		if ( ! $bad ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>Optimizador Pro:</strong> ' . esc_html__( 'Algunas optimizaciones no se pudieron aplicar en ciertas páginas porque el HTML es demasiado grande (por ejemplo, un script en línea enorme). Esas páginas salen sin ese cambio:', 'optimizador-pro' ) . ' ' . esc_html( implode( ', ', $bad ) ) . '</p></div>';
 	}
 
 	/**
@@ -369,7 +495,7 @@ class OPRO_Speed {
 				if ( ! preg_match( '/\s(?:data-src|src)\s*=\s*["\']([^"\']+)["\']/i', $tag, $sm ) ) {
 					return $tag;
 				}
-				$src = html_entity_decode( $sm[1] );
+				$src = html_entity_decode( $sm[1], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 				if ( preg_match( '/\.svg(\?|$)/i', $src ) ) {
 					return $tag;
 				}

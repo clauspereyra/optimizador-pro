@@ -1284,10 +1284,10 @@ class OPRO_Assist {
 				continue;
 			}
 			$n++;
-			$h = wp_remote_head( html_entity_decode( $u ), array( 'timeout' => 6, 'sslverify' => false ) );
+			$h = wp_remote_head( html_entity_decode( $u, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ), array( 'timeout' => 6, 'sslverify' => false ) );
 			if ( ! is_wp_error( $h ) && (int) wp_remote_retrieve_response_code( $h ) >= 400 ) {
 				// Algunos servidores no aceptan HEAD: se confirma con un GET corto.
-				$h = wp_remote_get( html_entity_decode( $u ), array( 'timeout' => 6, 'sslverify' => false, 'limit_response_size' => 2048 ) );
+				$h = wp_remote_get( html_entity_decode( $u, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ), array( 'timeout' => 6, 'sslverify' => false, 'limit_response_size' => 2048 ) );
 			}
 			if ( ! is_wp_error( $h ) && (int) wp_remote_retrieve_response_code( $h ) >= 400 ) {
 				$broke[] = $r['tag'] . ' ' . preg_replace( '#^https?://[^/]+#', '', $u );
@@ -1394,7 +1394,7 @@ class OPRO_Assist {
 				if ( preg_match( '/type=["\']opro\/delay/i', $row[1] . $row[3] ) ) {
 					continue;
 				}
-				$u    = html_entity_decode( 0 === strpos( $row[2], '//' ) ? 'https:' . $row[2] : $row[2] );
+				$u    = html_entity_decode( 0 === strpos( $row[2], '//' ) ? 'https:' . $row[2] : $row[2], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 				$host = preg_replace( '/^www\./', '', (string) wp_parse_url( $u, PHP_URL_HOST ) );
 				if ( '' === $host || $host === $own || isset( $out[ $u ] ) ) {
 					continue;

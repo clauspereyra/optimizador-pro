@@ -287,11 +287,11 @@ class OPRO_Logs {
 		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		$clean = function ( $v ) {
 			$v = (string) $v;
-			return preg_match( '/^[=+\-@]/', $v ) ? "'" . $v : $v; // Evita fórmulas al abrir en Excel.
+			return preg_match( '/^[=+\-@\t\r|]/', $v ) ? "'" . $v : $v; // Evita fórmulas al abrir en Excel (v2.10: también tabulador, retorno y |).
 		};
-		fputcsv( $out, array( __( 'Fecha', 'optimizador-pro' ), __( 'Tipo', 'optimizador-pro' ), __( 'Qué pasó', 'optimizador-pro' ), __( 'Detalle', 'optimizador-pro' ), __( 'Veces', 'optimizador-pro' ), 'IP', __( 'País', 'optimizador-pro' ) ), ';' );
+		fputcsv( $out, array( __( 'Fecha', 'optimizador-pro' ), __( 'Tipo', 'optimizador-pro' ), __( 'Qué pasó', 'optimizador-pro' ), __( 'Detalle', 'optimizador-pro' ), __( 'Veces', 'optimizador-pro' ), 'IP', __( 'País', 'optimizador-pro' ) ), ';', '"', '\\' );
 		foreach ( $rows as $e ) {
-			fputcsv( $out, array_map( $clean, array( wp_date( 'Y-m-d H:i', $e['time'] ), $cats[ $e['cat'] ][0], $e['title'], $e['detail'], $e['count'], $e['ip'], $e['cc'] ) ), ';' );
+			fputcsv( $out, array_map( $clean, array( wp_date( 'Y-m-d H:i', $e['time'] ), $cats[ $e['cat'] ][0], $e['title'], $e['detail'], $e['count'], $e['ip'], $e['cc'] ) ), ';', '"', '\\' );
 		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;

@@ -255,4 +255,41 @@ class OPRO_Activity {
 			self::log( 'password', __( 'Cambiada desde el perfil', 'optimizador-pro' ), $u->user_login );
 		}
 	}
+
+	/**
+	 * ¿Se puede escribir otra vez en este registro este minuto? (v2.10)
+	 * Bajo ataque, cada pedido reescribía registros de cientos de KB en la base y la saturaba antes que el ataque.
+	 * El contador vive en APCu si está, o en un archivo chico de wp-content/opro-data (nunca en la base).
+	 *
+	 * @param string $bucket  Registro (letras y números).
+	 * @param int    $per_min Escrituras permitidas por minuto.
+	 * @return bool
+	 */
+	public static function allow_write( $bucket, $per_min ) {
+		$bucket = preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) $bucket ) );
+		$minute = (int) floor( time() / 60 );
+		if ( function_exists( 'apcu_inc' ) && function_exists( 'apcu_enabled' ) && apcu_enabled() ) {
+			$k = 'opro_w_' . $bucket . '_' . $minute;
+			$n = apcu_inc( $k, 1, $ok, 120 );
+			return false === $n ? true : $n <= $per_min;
+		}
+		$dir = trailingslashit( WP_CONTENT_DIR ) . 'opro-data';
+		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+			return true;
+		}
+		$fh = @fopen( $dir . '/w-' . $bucket . '.txt', 'c+' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( ! $fh ) {
+			return true;
+		}
+		flock( $fh, LOCK_EX );
+		$raw = (string) stream_get_contents( $fh );
+		list( $m, $n ) = array_map( 'intval', array_pad( explode( ':', $raw ), 2, 0 ) );
+		$n = $m === $minute ? $n + 1 : 1;
+		ftruncate( $fh, 0 );
+		rewind( $fh );
+		fwrite( $fh, $minute . ':' . $n ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		flock( $fh, LOCK_UN );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		return $n <= $per_min;
+	}
 }

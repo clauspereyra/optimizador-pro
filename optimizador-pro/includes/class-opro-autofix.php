@@ -664,7 +664,7 @@ class OPRO_Autofix {
 		$want  = preg_replace( '#^https?:#', '', trailingslashit( $up['baseurl'] ) . 'elementor/google-fonts/' );
 		$out   = array();
 		foreach ( array_unique( $m[0] ) as $u ) {
-			$u = html_entity_decode( $u );
+			$u = html_entity_decode( $u, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 			if ( 0 !== strpos( preg_replace( '#^https?:#', '', $u ), $want ) ) {
 				$out[] = $u;
 			}

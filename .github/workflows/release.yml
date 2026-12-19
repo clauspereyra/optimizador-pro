@@ -55,14 +55,39 @@ jobs:
           printf '\nRequires at least: %s\nRequires PHP: %s\nTested up to: %s\n' "$REQ" "$REQ_PHP" "$TESTED" >> notes.md
           cat notes.md
 
+      - name: Armar update.json (los sitios lo leen sin gastar la API de GitHub)
+        run: |
+          python3 - <<'PY'
+          import json, re, datetime, os
+          v = "${{ steps.v.outputs.version }}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          readme = open("optimizador-pro/readme.txt", encoding="utf-8").read()
+          def head(k):
+              m = re.search(r"^" + re.escape(k) + r":\s*(.+)$", readme, re.M)
+              return m.group(1).strip() if m else ""
+          desc = re.search(r"== Description ==\s*(.+?)(?:\n== |\Z)", readme, re.S)
+          data = {
+              "version": v,
+              "package": f"https://github.com/{repo}/releases/download/v{v}/optimizador-pro-{v}.zip",
+              "requires": head("Requires at least"),
+              "requires_php": head("Requires PHP"),
+              "tested": head("Tested up to"),
+              "last_updated": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+              "changelog": open("notes.md", encoding="utf-8").read().split("\nRequires at least:")[0].strip(),
+              "description": desc.group(1).strip()[:4000] if desc else "",
+          }
+          json.dump(data, open("update.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          print(json.dumps(data, ensure_ascii=False)[:600])
+          PY
+
       - name: Crear la Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.v.outputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" --clobber
+            gh release upload "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" update.json --clobber
           else
-            gh release create "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" \
+            gh release create "$TAG" "optimizador-pro-${{ steps.v.outputs.version }}.zip" update.json \
               --title "Optimizador Pro ${{ steps.v.outputs.version }}" --notes-file notes.md --latest
           fi

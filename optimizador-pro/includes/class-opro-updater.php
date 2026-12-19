@@ -94,7 +94,9 @@ class OPRO_Updater {
 		}
 		$repo = self::repo_of( $src );
 		$m    = '' !== $repo ? self::from_github( $repo ) : self::from_json( $src );
-		set_site_transient( 'opro_update_manifest', $m ? $m : 0, $m ? 6 * HOUR_IN_SECONDS : HOUR_IN_SECONDS );
+		// v2.10: entre 5 h 30 y 6 h 30 (así los sitios no consultan todos a la misma hora).
+		$ttl = $m ? 6 * HOUR_IN_SECONDS + wp_rand( -1800, 1800 ) : ( self::$retry_after ? self::$retry_after : HOUR_IN_SECONDS );
+		set_site_transient( 'opro_update_manifest', $m ? $m : 0, $ttl );
 		return $m;
 	}
 
@@ -105,14 +107,28 @@ class OPRO_Updater {
 	 * @return array|null
 	 */
 	private static function from_github( $repo ) {
+		// v2.10: primero el update.json que publica cada Release. Se descarga como cualquier archivo, sin pasar por la API
+		// de GitHub (que permite 60 consultas por hora por IP y en un hosting compartido se agota entre todos los sitios).
+		$m = self::from_release_json( $repo );
+		if ( $m ) {
+			return $m;
+		}
 		$r = wp_remote_get(
 			'https://api.github.com/repos/' . $repo . '/releases/latest',
 			array(
-				'timeout' => 8,
-				'headers' => array( 'Accept' => 'application/vnd.github+json' ),
+				'timeout'    => 8,
+				'user-agent' => 'OptimizadorPro/' . OPRO_VERSION . '; ' . home_url(),
+				'headers'    => array( 'Accept' => 'application/vnd.github+json' ),
 			)
 		);
-		if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
+		$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
+		if ( in_array( $code, array( 403, 429 ), true ) ) {
+			// Cupo agotado: se vuelve a probar cuando GitHub dice que se renueva (entre 5 min y 6 h).
+			$reset             = (int) wp_remote_retrieve_header( $r, 'x-ratelimit-reset' );
+			self::$retry_after = $reset > time() ? min( 6 * HOUR_IN_SECONDS, max( 5 * MINUTE_IN_SECONDS, $reset - time() + 60 ) ) : HOUR_IN_SECONDS;
+			return null;
+		}
+		if ( 200 !== $code ) {
 			return null;
 		}
 		$d = json_decode( (string) wp_remote_retrieve_body( $r ), true );
@@ -158,6 +174,62 @@ class OPRO_Updater {
 			),
 			$meta
 		);
+	}
+
+	/**
+	 * Segundos hasta reintentar cuando GitHub respondió "límite alcanzado" (0: lo de siempre).
+	 *
+	 * @var int
+	 */
+	private static $retry_after = 0;
+
+	/**
+	 * update.json adjunto a la última Release (v2.10).
+	 *
+	 * @param string $repo usuario/repo.
+	 * @return array|null
+	 */
+	private static function from_release_json( $repo ) {
+		$r = wp_remote_get(
+			'https://github.com/' . $repo . '/releases/latest/download/update.json',
+			array(
+				'timeout'     => 8,
+				'redirection' => 5,
+				'user-agent'  => 'OptimizadorPro/' . OPRO_VERSION . '; ' . home_url(),
+			)
+		);
+		if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
+			return null;
+		}
+		$d = json_decode( (string) wp_remote_retrieve_body( $r ), true );
+		if ( ! is_array( $d ) || empty( $d['version'] ) || empty( $d['package'] ) ) {
+			return null;
+		}
+		$version = ltrim( (string) $d['version'], 'vV' );
+		$package = (string) $d['package'];
+		// Solo un zip de una Release de ESTE repositorio.
+		if ( ! preg_match( '/^[0-9][0-9a-z.\-]*$/i', $version ) || 0 !== stripos( $package, 'https://github.com/' . $repo . '/releases/download/' ) || ! preg_match( '#/optimizador-pro[^/]*\.zip$#i', $package ) ) {
+			return null;
+		}
+		$m = array(
+			'version'      => $version,
+			'package'      => $package,
+			'homepage'     => 'https://github.com/' . $repo,
+			'changelog'    => '<h4>' . esc_html( $version ) . '</h4>' . self::md( isset( $d['changelog'] ) ? (string) $d['changelog'] : '' ),
+			'description'  => isset( $d['description'] ) ? self::md( (string) $d['description'] ) : '',
+			'requires'     => '6.0',
+			'requires_php' => '7.4',
+			'tested'       => '',
+		);
+		foreach ( array( 'requires', 'requires_php', 'tested' ) as $k ) {
+			if ( isset( $d[ $k ] ) && preg_match( '/^[0-9.]+$/', (string) $d[ $k ] ) ) {
+				$m[ $k ] = (string) $d[ $k ];
+			}
+		}
+		if ( ! empty( $d['last_updated'] ) ) {
+			$m['last_updated'] = sanitize_text_field( (string) $d['last_updated'] );
+		}
+		return $m;
 	}
 
 	/**
@@ -243,6 +315,7 @@ class OPRO_Updater {
 			'package'      => (string) $m['package'],
 			'tested'       => isset( $m['tested'] ) ? (string) $m['tested'] : '',
 			'requires_php' => isset( $m['requires_php'] ) ? (string) $m['requires_php'] : '7.4',
+			'requires'     => isset( $m['requires'] ) ? (string) $m['requires'] : '6.0',
 			'autoupdate'   => false,
 		);
 	}
@@ -273,8 +346,12 @@ class OPRO_Updater {
 			'tested'        => isset( $m['tested'] ) ? (string) $m['tested'] : '',
 			'requires_php'  => isset( $m['requires_php'] ) ? (string) $m['requires_php'] : '7.4',
 			'download_link' => (string) $m['package'],
-			'sections'      => array(
-				'changelog' => isset( $m['changelog'] ) ? wp_kses_post( (string) $m['changelog'] ) : '',
+			'last_updated'  => isset( $m['last_updated'] ) ? (string) $m['last_updated'] : '',
+			'sections'      => array_filter(
+				array(
+					'description' => ! empty( $m['description'] ) ? wp_kses_post( (string) $m['description'] ) : wp_kses_post( __( 'Velocidad, SEO, visibilidad en buscadores con IA (GEO/AEO), medición y seguridad para WordPress, en un solo plugin.', 'optimizador-pro' ) ),
+					'changelog'   => isset( $m['changelog'] ) ? wp_kses_post( (string) $m['changelog'] ) : '',
+				)
 			),
 		);
 	}

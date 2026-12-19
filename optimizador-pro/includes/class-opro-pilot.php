@@ -1542,6 +1542,9 @@ class OPRO_Pilot {
 			case 'core_repair':
 				return OPRO_Fixer::core_repair();
 			case 'pagecache_on':
+				if ( ! OPRO_Admin::can_files() ) {
+					return new WP_Error( 'opro', __( 'Activar la caché modifica archivos del sitio: hace falta ese permiso (en multisitio, de superadministrador).', 'optimizador-pro' ) );
+				}
 				$r = OPRO_PageCache::enable();
 				return is_wp_error( $r ) ? $r : array( 'changed' => array( __( 'Caché de página activada.', 'optimizador-pro' ) ) );
 			case 'monitor_on':

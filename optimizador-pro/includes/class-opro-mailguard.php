@@ -91,6 +91,11 @@ class OPRO_Mailguard {
 			if ( in_array( $src['label'], (array) self::config()['trust'], true ) ) {
 				$src['system'] = true;
 			}
+			// v2.9.1: los correos con enlaces para entrar o cambiar la contraseña nunca se retienen
+			// (un robot podía pedir "olvidé mi contraseña" y el enlace quedaba guardado en la base).
+			if ( self::has_secret( $atts ) ) {
+				$src['system'] = true;
+			}
 			$verdict = '';
 			if ( $visitor && ! $src['system'] ) {
 				$verdict = self::judge( $atts );
@@ -116,6 +121,28 @@ class OPRO_Mailguard {
 			$log[0]['error']  = is_wp_error( $err ) ? mb_substr( $err->get_error_message(), 0, 200 ) : '';
 			update_option( self::LOG, $log, false );
 		}
+	}
+
+	/**
+	 * ¿El correo trae un enlace con clave (cambiar contraseña, activar cuenta, confirmar un pedido de datos)? (v2.9.1)
+	 *
+	 * @param array $atts Correo.
+	 * @return bool
+	 */
+	public static function has_secret( $atts ) {
+		$msg = is_array( $atts['message'] ) ? implode( "\n", $atts['message'] ) : (string) $atts['message'];
+		return (bool) preg_match( '/action=(rp|resetpass|confirmaction)|[?&](key|confirm_key|token|reset_key|activation_key)=[A-Za-z0-9%._\-]{8,}/i', $msg );
+	}
+
+	/**
+	 * Borra del texto las claves de los enlaces antes de guardarlo en el registro (v2.9.1).
+	 *
+	 * @param string $text Texto.
+	 * @return string
+	 */
+	public static function redact( $text ) {
+		$out = preg_replace( '/([?&](?:key|confirm_key|token|reset_key|activation_key|pass(?:word)?)=)[^&\s"\'<>]+/i', '$1[oculto]', (string) $text );
+		return null === $out ? '' : $out;
 	}
 
 	/**
@@ -295,6 +322,7 @@ class OPRO_Mailguard {
 		$log = self::entries();
 		$msg = is_array( $atts['message'] ) ? implode( "\n", $atts['message'] ) : (string) $atts['message'];
 		$to  = is_array( $atts['to'] ) ? implode( ', ', $atts['to'] ) : (string) $atts['to'];
+		$msg = self::redact( $msg );
 		$row = array(
 			'id'      => substr( md5( uniqid( '', true ) ), 0, 10 ),
 			'time'    => time(),
@@ -324,7 +352,7 @@ class OPRO_Mailguard {
 		$held = 0;
 		$out  = array();
 		foreach ( $log as $e ) {
-			if ( 'held' === $e['status'] && ++$held > 100 ) {
+			if ( 'held' === $e['status'] && ++$held > 20 ) { // v2.9.1: 20 (antes 100): cada uno pesa hasta 30 KB y se reescribía todo en cada correo.
 				unset( $e['mail'] );
 				$e['status'] = 'held_old';
 			}

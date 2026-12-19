@@ -96,6 +96,9 @@ class OPRO_Firewall {
 			$c['skip_urls'] = implode( "\n", array_slice( array_unique( $urls ), 0, 50 ) );
 		}
 		update_option( self::OPTION, $c, true );
+		if ( class_exists( 'OPRO_Cache' ) && OPRO_Cache::own_enabled() && class_exists( 'OPRO_PageCache' ) ) {
+			OPRO_PageCache::write_config(); // v2.9.1: la caché repite los encabezados de seguridad.
+		}
 		return $c;
 	}
 
@@ -139,7 +142,18 @@ class OPRO_Firewall {
 		if ( self::allowed_ip( $ip, $c ) ) {
 			return;
 		}
-		$test = isset( $_GET['opro_fw_test'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// v2.9.1: la prueba del panel lleva un token de un solo uso; antes cualquiera podía marcar sus ataques como "prueba".
+		$test = false;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_GET['opro_fw_test'], $_GET['opro_fw_tok'] ) ) {
+			$want = (string) get_transient( 'opro_fw_test_tok' );
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$got  = hash( 'sha256', (string) wp_unslash( $_GET['opro_fw_tok'] ) );
+			if ( '' !== $want && hash_equals( $want, $got ) ) {
+				$test = true;
+				delete_transient( 'opro_fw_test_tok' );
+			}
+		}
 		// Los pedidos que el propio servidor se hace a sí mismo (revisiones del plugin, cron) no se limitan.
 		if ( ! $test && self::is_loopback( $ip ) ) {
 			return;
@@ -158,12 +172,8 @@ class OPRO_Firewall {
 			OPRO_Shield::count( 'bl' );
 			self::deny( 403, $ip, 'blocklist' );
 		}
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		foreach ( preg_split( '/\r\n|\r|\n/', (string) $c['skip_urls'] ) as $skip ) {
-			$skip = trim( $skip );
-			if ( '' !== $skip && false !== strpos( $uri, $skip ) ) {
-				return;
-			}
+		if ( self::uri_skipped( (string) $c['skip_urls'] ) ) {
+			return;
 		}
 		// Límite de pedidos.
 		if ( ! empty( $c['rate'] ) ) {
@@ -274,14 +284,87 @@ class OPRO_Firewall {
 	}
 
 	/**
+	 * ¿La dirección pedida está en "Direcciones que no se revisan"? (v2.9.1)
+	 * Se compara el comienzo de la ruta, sin la query: antes alcanzaba con agregar "?x=/wc-api/" para saltear todo.
+	 * Una línea con "?" (por ejemplo "/?wc-api=") se compara contra el comienzo de la dirección completa.
+	 *
+	 * @param string $list Una dirección por línea.
+	 * @return bool
+	 */
+	public static function uri_skipped( $list ) {
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		$home = untrailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
+		if ( '' !== $home && 0 === strpos( $path, $home ) ) {
+			$path = substr( $path, strlen( $home ) );
+			$uri  = substr( $uri, strlen( $home ) );
+		}
+		$path = '/' . ltrim( $path, '/' );
+		$uri  = '/' . ltrim( $uri, '/' );
+		foreach ( preg_split( '/\r\n|\r|\n/', $list ) as $skip ) {
+			$skip = trim( $skip );
+			if ( '' === $skip ) {
+				continue;
+			}
+			if ( false !== strpos( $skip, '?' ) ) {
+				$skip = '/' . ltrim( (string) preg_replace( '#^https?://[^/]+#i', '', $skip ), '/' );
+				if ( 0 === strpos( $uri, $skip ) ) {
+					return true;
+				}
+				continue;
+			}
+			$abs  = '/' === $skip[0] || preg_match( '#^https?://#i', $skip );
+			$skip = '/' . trim( (string) preg_replace( '#^https?://[^/]+#i', '', $skip ), '/' );
+			if ( '/' === $skip ) {
+				continue;
+			}
+			// Sin "/" adelante (por ejemplo "mercadopago"): vale como tramo entero de la ruta, en cualquier lugar.
+			if ( ! $abs && ( false !== strpos( $path . '/', $skip . '/' ) ) ) {
+				return true;
+			}
+			if ( $path === $skip || 0 === strpos( $path, $skip . '/' ) || ( false !== strpos( basename( $skip ), '.' ) && 0 === strpos( $path, $skip ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * ¿Es un pedido del propio servidor?
 	 *
 	 * @param string $ip IP.
 	 * @return bool
 	 */
-	public static function is_loopback( $ip ) {
+	public static function is_self_ip( $ip ) {
 		$server = isset( $_SERVER['SERVER_ADDR'] ) ? (string) $_SERVER['SERVER_ADDR'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		return in_array( $ip, array( '127.0.0.1', '::1' ), true ) || ( '' !== $server && $ip === $server );
+	}
+
+	/**
+	 * ¿El pedido actual lo hace el propio servidor? (la IP y la conexión real).
+	 *
+	 * @param string $ip IP calculada del pedido actual.
+	 * @return bool
+	 */
+		public static function is_loopback( $ip ) {
+		$server = isset( $_SERVER['SERVER_ADDR'] ) ? (string) $_SERVER['SERVER_ADDR'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$ra     = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$self   = array( '127.0.0.1', '::1' );
+		if ( '' !== $server ) {
+			$self[] = $server;
+		}
+		// v2.9.1: la conexión tiene que venir de verdad del propio servidor (REMOTE_ADDR), no solo la IP calculada.
+		if ( ! in_array( $ip, $self, true ) || ! in_array( $ra, $self, true ) ) {
+			return false;
+		}
+		// Un proxy local (nginx delante de Apache) también conecta desde 127.0.0.1, pero agrega estos encabezados:
+		// ese pedido viene de afuera y se revisa.
+		foreach ( array( 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP' ) as $h ) {
+			if ( ! empty( $_SERVER[ $h ] ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -584,7 +667,7 @@ class OPRO_Firewall {
 				unset( $bans[ $ip ] );
 			}
 		}
-		update_option( self::BANS, $bans, true );
+		self::save_bans( $bans );
 	}
 
 	/**
@@ -616,6 +699,9 @@ class OPRO_Firewall {
 	 * @param int    $code   403|429.
 	 */
 	public static function ban( $ip, $reason, $code = 403 ) {
+		if ( self::is_self_ip( $ip ) || '0.0.0.0' === $ip ) {
+			return; // v2.9.1: nunca bloquear al propio servidor.
+		}
 		$c     = self::config();
 		$bans  = self::bans();
 		$prev  = isset( $bans[ $ip ] ) ? $bans[ $ip ] : null;
@@ -637,7 +723,7 @@ class OPRO_Firewall {
 			);
 			$bans = array_slice( $bans, 0, 500, true );
 		}
-		update_option( self::BANS, $bans, true );
+		self::save_bans( $bans );
 		self::log(
 			$ip,
 			array(
@@ -652,6 +738,39 @@ class OPRO_Firewall {
 	}
 
 	/**
+	 * Guarda los bloqueos y su copia para la caché de páginas (v2.9.1).
+	 * La caché responde antes que WordPress: con este archivo no le entrega páginas a una IP bloqueada
+	 * (la deja pasar a WordPress, donde el firewall la frena).
+	 *
+	 * @param array $bans Bloqueos.
+	 */
+	public static function save_bans( $bans ) {
+		update_option( self::BANS, $bans, true );
+		self::write_bans_file( $bans );
+	}
+
+	/**
+	 * Escribe wp-content/cache/opro/bans.php con las IP bloqueadas ahora.
+	 *
+	 * @param array|null $bans Bloqueos (null: los guardados).
+	 */
+	public static function write_bans_file( $bans = null ) {
+		$dir = trailingslashit( WP_CONTENT_DIR ) . 'cache/opro/';
+		if ( ! is_dir( $dir ) ) {
+			return;
+		}
+		$bans = null === $bans ? self::bans() : $bans;
+		$out  = array();
+		foreach ( (array) $bans as $ip => $b ) {
+			if ( is_array( $b ) && (int) $b['until'] > time() && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+				$out[ (string) $ip ] = (int) $b['until'];
+			}
+		}
+		$php = "<?php\n// Optimizador Pro: IP bloqueadas (las usa la caché de páginas).\nif ( ! defined( 'ABSPATH' ) ) { exit; }\nreturn " . var_export( $out, true ) . ";\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+		@file_put_contents( $dir . 'bans.php', $php, LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	}
+
+	/**
 	 * Quita un bloqueo.
 	 *
 	 * @param string $ip IP.
@@ -659,7 +778,7 @@ class OPRO_Firewall {
 	public static function unban( $ip ) {
 		$bans = self::bans();
 		unset( $bans[ $ip ] );
-		update_option( self::BANS, $bans, true );
+		self::save_bans( $bans );
 	}
 
 	/**
@@ -831,8 +950,16 @@ class OPRO_Firewall {
 	 * @return array [ code, ok ]
 	 */
 	public static function self_test() {
+		$tok = wp_generate_password( 32, false, false );
+		set_transient( 'opro_fw_test_tok', hash( 'sha256', $tok ), MINUTE_IN_SECONDS );
 		$r = wp_remote_get(
-			add_query_arg( 'opro_fw_test', rawurlencode( '<script>alert(1)</script>' ), home_url( '/' ) ),
+			add_query_arg(
+				array(
+					'opro_fw_test' => rawurlencode( '<script>alert(1)</script>' ),
+					'opro_fw_tok'  => $tok,
+				),
+				home_url( '/' )
+			),
 			array(
 				'timeout'   => 12,
 				'sslverify' => false,

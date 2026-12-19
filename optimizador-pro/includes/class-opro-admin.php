@@ -27,6 +27,7 @@ class OPRO_Admin {
 		add_action( 'admin_init', array( __CLASS__, 'privacy_text' ) );
 		add_action( 'admin_post_opro_logs_csv', array( 'OPRO_Logs', 'csv' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'reinstall_notice' ) );
+		add_action( 'admin_notices', array( 'OPRO_Antispam', 'broken_notice' ) );
 		add_action( 'network_admin_notices', array( __CLASS__, 'reinstall_notice' ) );
 		add_action( 'wp_ajax_opro_run_audit', array( __CLASS__, 'ajax_audit' ) );
 		add_action( 'wp_ajax_opro_apply_fix', array( __CLASS__, 'ajax_fix' ) );
@@ -749,6 +750,18 @@ class OPRO_Admin {
 	 */
 	public static function can_security() {
 		return current_user_can( is_multisite() ? 'manage_network_options' : 'install_plugins' );
+	}
+
+	/**
+	 * ¿Puede cambiar archivos del sitio (wp-config.php, advanced-cache.php, .htaccess)? (v2.9.1)
+	 *
+	 * @return bool
+	 */
+	public static function can_files() {
+		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
+			return false;
+		}
+		return current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' );
 	}
 
 	public static function ajax_security() {
@@ -2709,6 +2722,10 @@ class OPRO_Admin {
 		self::ajax_guard();
 		check_ajax_referer( 'opro_admin', 'nonce' ); // Ya verificado en ajax_guard(); se repite para que los revisores de código lo vean.
 		$op = isset( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
+		// v2.9.1: prender, apagar o cambiar la caché escribe wp-config.php, advanced-cache.php y .htaccess (de toda la red en multisitio).
+		if ( 'purge' !== $op && ! self::can_files() ) {
+			wp_send_json_error( array( 'message' => __( 'Hace falta permiso para modificar archivos del sitio (en multisitio, de superadministrador; y que wp-config.php no tenga DISALLOW_FILE_MODS).', 'optimizador-pro' ) ), 403 );
+		}
 		switch ( $op ) {
 			case 'enable':
 				$r = OPRO_PageCache::enable();

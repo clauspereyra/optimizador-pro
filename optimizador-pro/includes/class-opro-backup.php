@@ -180,6 +180,10 @@ class OPRO_Backup {
 		if ( is_wp_error( $dir ) ) {
 			return $dir;
 		}
+		// v2.9.1: si la carpeta privada se puede leer desde la web (Nginx sin la regla), no se hacen copias automáticas.
+		if ( 'manual' !== $by && true === OPRO_Security::storage_exposed() ) {
+			return new WP_Error( 'opro_bk', __( 'La carpeta privada se puede leer desde internet (el servidor ignora .htaccess): las copias automáticas quedan en pausa hasta que el hosting la bloquee. Ver Protección → Copias.', 'optimizador-pro' ) );
+		}
 		if ( 'full' === $kind && ! class_exists( 'ZipArchive' ) ) {
 			return new WP_Error( 'opro_bk', __( 'El hosting no tiene la extensión ZIP de PHP: solo se puede copiar la base de datos.', 'optimizador-pro' ) );
 		}
@@ -593,10 +597,58 @@ class OPRO_Backup {
 		if ( ! file_exists( $f ) || filesize( $f ) > 8 * MB_IN_BYTES ) {
 			return;
 		}
+		// v2.9.1: la base (con usuarios, contraseñas cifradas y claves de las integraciones) ya no viaja abierta por email:
+		// va dentro de un zip con contraseña AES-256. La contraseña se ve solo en el panel.
+		$pass = self::email_password();
+		if ( '' === $pass || ! class_exists( 'ZipArchive' ) || ! method_exists( 'ZipArchive', 'setEncryptionName' ) ) {
+			return; // El hosting no permite zip cifrado: no se manda.
+		}
+		$zip_file = $dir . 'email-' . $job['id'] . '.zip';
+		$zip      = new ZipArchive();
+		if ( true !== $zip->open( $zip_file, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
+			return;
+		}
+		$name = basename( $f );
+		$zip->addFile( $f, $name );
+		$enc = $zip->setEncryptionName( $name, ZipArchive::EM_AES_256, $pass );
+		$zip->close();
+		if ( ! $enc || ! is_file( $zip_file ) ) {
+			@unlink( $zip_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+			return;
+		}
 		/* translators: 1: site, 2: date */
 		$subject = sprintf( __( '[%1$s] Copia de la base de datos %2$s', 'optimizador-pro' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), wp_date( 'd/m/Y' ) );
-		$body    = __( 'Adjunta va la copia de la base de datos de tu sitio. Guardala en una carpeta fuera del hosting (Drive, Dropbox o tu computadora). Para restaurarla: phpMyAdmin del hosting → tu base → Importar → elegí este archivo.', 'optimizador-pro' );
-		wp_mail( get_option( 'admin_email' ), $subject, $body, array(), array( $f ) );
+		$body    = __( 'Adjunta va la copia de la base de datos de tu sitio, en un zip con contraseña. La contraseña está en el panel: Optimizador Pro → Protección → Copias de seguridad (no va en este correo). Guardá el zip en una carpeta fuera del hosting (Drive, Dropbox o tu computadora). Para restaurarla: abrí el zip con la contraseña (7-Zip o WinRAR) y en phpMyAdmin del hosting → tu base → Importar → elegí el archivo .sql.gz.', 'optimizador-pro' );
+		wp_mail( get_option( 'admin_email' ), $subject, $body, array(), array( $zip_file ) );
+		@unlink( $zip_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+	}
+
+	/**
+	 * Contraseña de los zip que se mandan por email (se crea una vez y se guarda cifrada).
+	 *
+	 * @return string
+	 */
+	public static function email_password() {
+		$c = self::config();
+		if ( ! empty( $c['email_pass'] ) ) {
+			$p = OPRO_Tracking::decrypt( (string) $c['email_pass'] );
+			if ( '' !== $p ) {
+				return $p;
+			}
+		}
+		$p               = wp_generate_password( 20, false, false );
+		$c['email_pass'] = OPRO_Tracking::encrypt( $p );
+		update_option( self::CFG, $c, false );
+		return $p;
+	}
+
+	/**
+	 * ¿El hosting puede hacer zip con contraseña?
+	 *
+	 * @return bool
+	 */
+	public static function can_encrypt_zip() {
+		return class_exists( 'ZipArchive' ) && method_exists( 'ZipArchive', 'setEncryptionName' ) && defined( 'ZipArchive::EM_AES_256' );
 	}
 
 	/**
@@ -629,7 +681,7 @@ class OPRO_Backup {
 	 * Descarga de un archivo de copia (solo administradores, con nonce).
 	 */
 	public static function download() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! OPRO_Admin::can_security() ) { // v2.9.1: el mismo permiso que para crearlas (antes alcanzaba con ser administrador).
 			wp_die( esc_html__( 'Sin permisos.', 'optimizador-pro' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'opro_backup_dl' );

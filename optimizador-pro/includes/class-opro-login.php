@@ -56,6 +56,7 @@ class OPRO_Login {
 			add_filter( 'authenticate', array( __CLASS__, 'twofa_gate' ), 100000, 1 );
 			add_action( 'wp_login', array( __CLASS__, 'on_login' ), 1, 2 );
 			add_action( 'login_form_opro_2fa', array( __CLASS__, 'twofa_screen' ) );
+			add_filter( 'wp_login_errors', array( __CLASS__, 'twofa_message' ) );
 			add_action( 'show_user_profile', array( __CLASS__, 'profile_section' ) );
 			add_action( 'edit_user_profile', array( __CLASS__, 'profile_section' ) );
 			add_action( 'personal_options_update', array( __CLASS__, 'profile_save' ) );
@@ -82,7 +83,7 @@ class OPRO_Login {
 		$c = get_option( self::OPTION, array() );
 		return array_merge(
 			array(
-				'limit'     => false,
+				'limit'     => true, // v2.9.1: encendido por defecto.
 				'max'       => 5,
 				'window'    => 15,
 				'lockout'   => 30,
@@ -656,6 +657,72 @@ class OPRO_Login {
 	private static $pending_tokens = array();
 
 	/**
+	 * Intentos de código permitidos por cuenta en una hora (v2.9.1).
+	 */
+	const TWOFA_MAX = 10;
+
+	/**
+	 * Suma un intento de código a la cuenta y devuelve cuántos lleva en la hora.
+	 * El incremento se hace en la base con UPDATE … + 1, así los pedidos en paralelo no se pisan.
+	 *
+	 * @param int $user_id Usuario.
+	 * @return int
+	 */
+	public static function twofa_attempt( $user_id ) {
+		global $wpdb;
+		$user_id = (int) $user_id;
+		$first   = (int) get_user_meta( $user_id, '_opro_2fa_tfirst', true );
+		if ( ! $first || time() - $first > HOUR_IN_SECONDS ) {
+			update_user_meta( $user_id, '_opro_2fa_tfirst', time() );
+			update_user_meta( $user_id, '_opro_2fa_nfail', 0 );
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- incremento atómico.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->usermeta} SET meta_value = meta_value + 1 WHERE user_id = %d AND meta_key = '_opro_2fa_nfail'", $user_id ) );
+		wp_cache_delete( $user_id, 'user_meta' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- lectura fresca después del incremento.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = '_opro_2fa_nfail' LIMIT 1", $user_id ) );
+	}
+
+	/**
+	 * ¿La cuenta está trabada por demasiados códigos incorrectos?
+	 *
+	 * @param int $user_id Usuario.
+	 * @return bool
+	 */
+	public static function twofa_locked( $user_id ) {
+		$first = (int) get_user_meta( $user_id, '_opro_2fa_tfirst', true );
+		return $first && time() - $first <= HOUR_IN_SECONDS && (int) get_user_meta( $user_id, '_opro_2fa_nfail', true ) >= self::TWOFA_MAX;
+	}
+
+	/**
+	 * Vuelve a cero el contador (ingreso correcto o desbloqueo).
+	 *
+	 * @param int $user_id Usuario.
+	 */
+	public static function twofa_reset( $user_id ) {
+		delete_user_meta( $user_id, '_opro_2fa_nfail' );
+		delete_user_meta( $user_id, '_opro_2fa_tfirst' );
+	}
+
+	/**
+	 * Avisa una vez por hora al usuario que alguien con su contraseña está probando códigos.
+	 *
+	 * @param WP_User|false $user Usuario.
+	 */
+	private static function twofa_notify( $user ) {
+		if ( ! $user instanceof WP_User || get_transient( 'opro_2fa_warn_' . $user->ID ) ) {
+			return;
+		}
+		set_transient( 'opro_2fa_warn_' . $user->ID, 1, HOUR_IN_SECONDS );
+		OPRO_Activity::log( 'login_fail', __( 'Cuenta trabada una hora por códigos de 2 pasos incorrectos', 'optimizador-pro' ), $user->user_login );
+		/* translators: %s: site name */
+		$subject = sprintf( __( '[%s] Alguien está probando entrar con tu contraseña', 'optimizador-pro' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
+		/* translators: 1: user, 2: IP, 3: site */
+		$body = sprintf( __( "Se escribió la contraseña correcta de la cuenta %1\$s, pero fallaron muchos códigos de verificación en dos pasos (última IP: %2\$s).\n\nLa verificación en dos pasos frenó el ingreso y la cuenta quedó trabada una hora. Cambiá la contraseña cuanto antes.\n\n%3\$s", 'optimizador-pro' ), $user->user_login, OPRO_Activity::ip(), home_url() );
+		wp_mail( $user->user_email, $subject, $body );
+	}
+
+	/**
 	 * Contraseña correcta de un usuario con 2 pasos: todavía no se mandan las cookies de sesión.
 	 * XML-RPC queda bloqueado para esas cuentas (no puede pedir el código); las contraseñas de aplicación siguen funcionando.
 	 *
@@ -665,6 +732,10 @@ class OPRO_Login {
 	public static function twofa_gate( $user ) {
 		if ( ! $user instanceof WP_User || ! self::has_2fa( $user->ID ) || did_action( 'application_password_did_authenticate' ) ) {
 			return $user;
+		}
+		if ( self::twofa_locked( $user->ID ) ) {
+			self::twofa_notify( $user );
+			return new WP_Error( 'opro_2fa_locked', __( '<strong>Error:</strong> hubo demasiados códigos de verificación incorrectos para esta cuenta. Esperá una hora y volvé a intentar.', 'optimizador-pro' ) );
 		}
 		if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) {
 			return new WP_Error( 'opro_2fa_xmlrpc', __( 'Esta cuenta usa verificación en dos pasos: el ingreso por XML-RPC no está permitido. Usá una contraseña de aplicación.', 'optimizador-pro' ) );
@@ -679,6 +750,23 @@ class OPRO_Login {
 			6
 		);
 		return $user;
+	}
+
+	/**
+	 * Mensaje en el formulario después de un código vencido o de la traba por intentos (v2.9.1).
+	 *
+	 * @param WP_Error $errors Errores.
+	 * @return WP_Error
+	 */
+	public static function twofa_message( $errors ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Solo elige un mensaje.
+		$k = isset( $_GET['opro2fa'] ) ? sanitize_key( wp_unslash( $_GET['opro2fa'] ) ) : '';
+		if ( 'locked' === $k ) {
+			$errors->add( 'opro_2fa_locked', __( '<strong>Error:</strong> demasiados códigos incorrectos. La cuenta quedó trabada una hora y le avisamos por email a su dueño.', 'optimizador-pro' ) );
+		} elseif ( 'expired' === $k ) {
+			$errors->add( 'opro_2fa_expired', __( 'La verificación en dos pasos venció o tuvo demasiados intentos. Volvé a ingresar.', 'optimizador-pro' ) );
+		}
+		return $errors;
 	}
 
 	/**
@@ -745,14 +833,17 @@ class OPRO_Login {
 			$user_id = (int) $data['u'];
 			$code    = isset( $_POST['opro_code'] ) ? sanitize_text_field( wp_unslash( $_POST['opro_code'] ) ) : '';
 			$secret  = (string) get_user_meta( $user_id, '_opro_2fa_secret', true );
-			$ok      = self::verify_code( $user_id, $secret, $code );
+			// v2.9.1: cada intento suma primero (atómico) al contador de la cuenta; pasado el tope ni se revisa el código.
+			$n       = self::twofa_attempt( $user_id );
+			$ok      = $n <= self::TWOFA_MAX && self::verify_code( $user_id, $secret, $code );
 			$used_rc = false;
-			if ( ! $ok && strlen( $code ) > 6 ) {
+			if ( ! $ok && $n <= self::TWOFA_MAX && strlen( $code ) > 6 ) {
 				$ok      = self::use_recovery( $user_id, $code );
 				$used_rc = $ok;
 			}
 			$user = get_userdata( $user_id );
 			if ( $ok && $user ) {
+				self::twofa_reset( $user_id );
 				delete_transient( $key );
 				wp_set_auth_cookie( $user_id, (bool) $data['remember'] );
 				self::after_login( $user->user_login, $user );
@@ -765,6 +856,12 @@ class OPRO_Login {
 			}
 			$data['tries']++;
 			OPRO_Activity::log( '2fa_fail', '', $user ? $user->user_login : '' );
+			if ( $n > self::TWOFA_MAX ) {
+				delete_transient( $key );
+				self::twofa_notify( $user );
+				wp_safe_redirect( add_query_arg( 'opro2fa', 'locked', wp_login_url() ) );
+				exit;
+			}
 			if ( $data['tries'] >= 5 ) {
 				delete_transient( $key );
 				self::record_fail( $user ? $user->user_login : '' );
@@ -826,6 +923,7 @@ class OPRO_Login {
 			echo '<p><label><input type="checkbox" name="opro_2fa_disable" value="1" /> ' . esc_html__( 'Desactivar la verificación en dos pasos', 'optimizador-pro' ) . '</label></p>';
 			if ( $own ) {
 				echo '<p><label><input type="checkbox" name="opro_2fa_regen" value="1" /> ' . esc_html__( 'Generar códigos de recuperación nuevos (los anteriores dejan de servir)', 'optimizador-pro' ) . '</label></p>';
+				echo '<p><label for="opro_2fa_confirm">' . esc_html__( 'Para desactivarla o generar códigos nuevos, escribí el código actual de la app (o uno de recuperación):', 'optimizador-pro' ) . '</label><br><input type="text" id="opro_2fa_confirm" name="opro_2fa_confirm" inputmode="numeric" autocomplete="one-time-code" class="regular-text" style="max-width:200px" /></p>';
 			}
 		} elseif ( ! $own ) {
 			echo '<p>' . esc_html__( 'No activada. Cada usuario la activa desde su propio perfil.', 'optimizador-pro' ) . '</p>';
@@ -860,7 +958,25 @@ class OPRO_Login {
 		if ( ! $user ) {
 			return;
 		}
+		$wants = ( ! empty( $_POST['opro_2fa_disable'] ) || ( $own && ! empty( $_POST['opro_2fa_regen'] ) ) ) && self::has_2fa( $user_id );
+		if ( $wants && $own ) {
+			// v2.9.1: una sesión robada no alcanza para apagar los 2 pasos: hace falta un código válido.
+			$confirm = isset( $_POST['opro_2fa_confirm'] ) ? sanitize_text_field( wp_unslash( $_POST['opro_2fa_confirm'] ) ) : '';
+			$n       = self::twofa_attempt( $user_id );
+			$valid   = $n <= self::TWOFA_MAX && '' !== $confirm && ( self::verify_code( $user_id, (string) get_user_meta( $user_id, '_opro_2fa_secret', true ), $confirm ) || ( strlen( $confirm ) > 6 && self::use_recovery( $user_id, $confirm ) ) );
+			if ( ! $valid ) {
+				add_action(
+					'user_profile_update_errors',
+					function ( $errors ) {
+						$errors->add( 'opro_2fa', __( 'Para desactivar la verificación en dos pasos o generar códigos nuevos hace falta escribir un código válido de la app. No se cambió nada.', 'optimizador-pro' ) );
+					}
+				);
+				return;
+			}
+			self::twofa_reset( $user_id );
+		}
 		if ( ! empty( $_POST['opro_2fa_disable'] ) && self::has_2fa( $user_id ) ) {
+			self::twofa_reset( $user_id );
 			delete_user_meta( $user_id, '_opro_2fa_on' );
 			delete_user_meta( $user_id, '_opro_2fa_secret' );
 			delete_user_meta( $user_id, '_opro_2fa_codes' );
@@ -915,7 +1031,12 @@ class OPRO_Login {
 			add_action( 'wp_loaded', array( __CLASS__, 'load_login' ), 1 );
 		} elseif ( 'wp-login.php' === $rel || 'wp-login.php' === basename( $path ) ) {
 			add_action( 'init', array( __CLASS__, 'hide_wp_login' ), 1 );
+		} elseif ( ! is_multisite() && in_array( basename( $path ), array( 'wp-signup.php', 'wp-activate.php' ), true ) ) {
+			// v2.9.1: en un sitio simple redirigen a la dirección de registro y la revelaban.
+			add_action( 'init', array( __CLASS__, 'hide_wp_login' ), 1 );
 		}
+		// v2.9.1: /login, /admin y /dashboard redirigían a la dirección propia y la revelaban.
+		remove_action( 'template_redirect', 'wp_redirect_admin_locations', 1000 );
 		add_action( 'wp_loaded', array( __CLASS__, 'hide_admin' ), 2 );
 		foreach ( array( 'site_url', 'network_site_url', 'wp_redirect', 'login_url', 'logout_url', 'lostpassword_url', 'register_url' ) as $f ) {
 			add_filter( $f, array( __CLASS__, 'filter_url' ), 100, 1 );
@@ -941,10 +1062,16 @@ class OPRO_Login {
 	public static function hide_wp_login() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
-		if ( self::$is_slug || in_array( $action, array( 'postpass', 'logout' ), true ) || is_user_logged_in() ) {
+		if ( self::$is_slug || is_user_logged_in() ) {
 			return;
 		}
-		self::not_found();
+		// Contraseña de entradas protegidas: solo el envío del formulario. Cerrar sesión sin sesión mostraba un enlace con la dirección propia.
+		$post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) );
+		if ( 'postpass' === $action && $post ) {
+			return;
+		}
+		// Se responde cuando ya cargó todo (tema y plugins), para mostrar la 404 real del sitio.
+		add_action( 'wp_loaded', array( __CLASS__, 'not_found' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -964,11 +1091,21 @@ class OPRO_Login {
 	/**
 	 * Responde 404 con la plantilla del tema.
 	 */
-	private static function not_found() {
+	public static function not_found() {
 		status_header( 404 );
 		nocache_headers();
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 			define( 'DONOTCACHEPAGE', true );
+		}
+		// v2.9.1: fuera del panel se muestra la página 404 del tema en la misma dirección (una redirección a /404/ delataba el cambio).
+		if ( ! is_admin() && did_action( 'wp_loaded' ) ) {
+			if ( ! defined( 'WP_USE_THEMES' ) ) {
+				define( 'WP_USE_THEMES', true ); // wp-login.php no lo define y sin esto no se usa el tema.
+			}
+			wp( array( 'error' => '404' ) );
+			status_header( 404 );
+			require ABSPATH . WPINC . '/template-loader.php';
+			exit;
 		}
 		wp_safe_redirect( home_url( '/404/' ) );
 		exit;

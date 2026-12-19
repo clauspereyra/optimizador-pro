@@ -888,7 +888,31 @@ class OPRO_Antispam {
 	 */
 	public static function turnstile_ready() {
 		$c = self::config();
-		return '' !== (string) $c['ts_site'] && '' !== (string) $c['ts_secret'];
+		if ( '' === (string) $c['ts_site'] || '' === (string) $c['ts_secret'] ) {
+			return false;
+		}
+		// v2.9.1: si la clave secreta ya no se puede descifrar (por ejemplo, se cambiaron las claves de wp-config.php),
+		// Turnstile dejaba pasar a todos sin avisar. Ahora se marca como roto y el panel lo avisa.
+		if ( '' === OPRO_Tracking::decrypt( $c['ts_secret'] ) ) {
+			if ( ! get_option( 'opro_ts_broken' ) ) {
+				update_option( 'opro_ts_broken', time(), false );
+			}
+			return false;
+		}
+		if ( get_option( 'opro_ts_broken' ) ) {
+			delete_option( 'opro_ts_broken' );
+		}
+		return true;
+	}
+
+	/**
+	 * Aviso en el panel cuando la clave de Turnstile quedó ilegible (v2.9.1).
+	 */
+	public static function broken_notice() {
+		if ( ! current_user_can( 'manage_options' ) || ! get_option( 'opro_ts_broken' ) ) {
+			return;
+		}
+		echo '<div class="notice notice-error"><p><strong>Optimizador Pro:</strong> ' . esc_html__( 'La verificación de Cloudflare Turnstile está apagada: la clave secreta guardada ya no se puede leer (pasa si se cambiaron las claves de seguridad de wp-config.php). Volvé a cargar la clave secreta en Protección → Antispam.', 'optimizador-pro' ) . '</p></div>';
 	}
 
 	/**
@@ -915,6 +939,8 @@ class OPRO_Antispam {
 		}
 		$secret = OPRO_Tracking::decrypt( $c['ts_secret'] );
 		if ( '' === $secret ) {
+			// v2.9.1: clave ilegible. No se puede verificar; queda marcado y el panel avisa (turnstile_ready).
+			self::turnstile_ready();
 			return true;
 		}
 		$r = wp_remote_post(

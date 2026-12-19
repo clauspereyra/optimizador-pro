@@ -63,14 +63,27 @@ if ( ! function_exists( 'opro_cache_key' ) ) {
 			}
 		}
 		$host = strtolower( preg_replace( '/[^A-Za-z0-9.\-:]/', '', (string) $_SERVER['HTTP_HOST'] ) );
+		// v2.9.1: solo el dominio del sitio (otro Host o puerto creaba copias nuevas sin límite).
+		if ( ! empty( $c['host'] ) && $host !== $c['host'] ) {
+			return '';
+		}
 		$host = str_replace( ':', '_', $host );
-		$ssl  = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== strtolower( (string) $_SERVER['HTTPS'] ) ) || ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( (string) $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) || ( isset( $_SERVER['SERVER_PORT'] ) && 443 === (int) $_SERVER['SERVER_PORT'] );
-		$p    = trim( preg_replace( '#/+#', '/', rawurldecode( $path ) ), '/' );
+		// v2.9.1: el esquema sale del servidor (lo mismo que usa WordPress con is_ssl()), no de X-Forwarded-Proto,
+		// que lo puede mandar cualquier visitante y guardaba páginas http en la copia https.
+		$ssl  = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== strtolower( (string) $_SERVER['HTTPS'] ) ) || ( isset( $_SERVER['SERVER_PORT'] ) && 443 === (int) $_SERVER['SERVER_PORT'] );
+		$dec  = rawurldecode( $path );
+		// v2.9.1: una dirección con bytes que no son UTF-8 válido caía en la copia de la portada.
+		if ( function_exists( 'mb_check_encoding' ) ? ! mb_check_encoding( $dec, 'UTF-8' ) : ! preg_match( '//u', $dec ) ) {
+			return '';
+		}
+		$p    = trim( preg_replace( '#/+#', '/', $dec ), '/' );
 		if ( preg_match( '#(^|/)\.\.?(/|$)#', $p ) ) {
 			return ''; // v2.5: "%2e%2e" decodificado no puede salir de la carpeta de caché.
 		}
 		$p    = preg_replace( '#[^\p{L}\p{N}/._\-]#u', '_', $p );
-		$p    = null === $p ? '' : $p;
+		if ( null === $p ) {
+			return '';
+		}
 		return rtrim( $c['dir'], '/' ) . '/' . ( $ssl ? 'https' : 'http' ) . '/' . $host . '/' . ( '' === $p ? '' : $p . '/' ) . 'index.html';
 	}
 }
@@ -93,6 +106,28 @@ if ( ! function_exists( 'opro_cache_serve' ) ) {
 		if ( '' === $file || ! is_file( $file ) ) {
 			return;
 		}
+		// v2.9.1: si alguna de las IP del pedido está bloqueada, no se entrega la copia: sigue a WordPress y el firewall decide.
+		if ( ! empty( $c['bans'] ) && is_file( $c['bans'] ) ) {
+			$bans = include $c['bans'];
+			if ( is_array( $bans ) && $bans ) {
+				$cands = array( isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '' );
+				foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP' ) as $h ) {
+					if ( isset( $_SERVER[ $h ] ) ) {
+						$cands[] = trim( (string) $_SERVER[ $h ] );
+					}
+				}
+				if ( isset( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+					foreach ( explode( ',', (string) $_SERVER['HTTP_X_FORWARDED_FOR'] ) as $x ) {
+						$cands[] = trim( $x );
+					}
+				}
+				foreach ( $cands as $ip ) {
+					if ( '' !== $ip && isset( $bans[ $ip ] ) && (int) $bans[ $ip ] > time() ) {
+						return;
+					}
+				}
+			}
+		}
 		$age = time() - (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( $age > (int) $c['ttl'] ) {
 			return; // Vencida: WordPress genera una nueva.
@@ -102,6 +137,11 @@ if ( ! function_exists( 'opro_cache_serve' ) ) {
 			header( 'X-OPRO-Cache: HIT' );
 			header( 'Cache-Control: no-cache, must-revalidate, max-age=0' );
 			header( 'Vary: Accept-Encoding' );
+			if ( ! empty( $c['headers'] ) && is_array( $c['headers'] ) ) {
+				foreach ( $c['headers'] as $k => $v ) {
+					header( $k . ': ' . $v );
+				}
+			}
 		}
 		readfile( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile
 		exit;

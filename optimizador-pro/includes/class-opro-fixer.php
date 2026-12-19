@@ -597,7 +597,9 @@ class OPRO_Fixer {
 			if ( ! empty( $c['undone'] ) ) {
 				continue;
 			}
-			if ( 'note' === $c['type'] ) {
+			// v2.9.1: lo de seguridad (cuarentena, núcleo reparado, tareas borradas, blindaje) no se deshace en bloque:
+			// podía devolver malware sin que nadie lo notara. Se deshace de a uno desde el Historial.
+			if ( 'note' === $c['type'] || in_array( $c['type'], OPRO_Changes::SECURITY_TYPES, true ) ) {
 				$skip++;
 				continue;
 			}

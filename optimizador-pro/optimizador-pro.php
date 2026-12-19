@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.9.0
+ * Version:           2.9.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.9.0' );
+define( 'OPRO_VERSION', '2.9.1' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -134,9 +134,8 @@ function opro_bootstrap() {
 	}
 	add_action( 'wp_ajax_edit-theme-plugin-file', array( 'OPRO_Alerts', 'file_editor' ), 0 );
 	// v1.8/v2.9: actualizaciones propias desde las Releases de GitHub (el plugin no está en wordpress.org).
-	if ( is_admin() || wp_doing_cron() ) {
-		OPRO_Updater::init();
-	}
+	// v2.9.1: siempre (también WP-CLI y paneles como MainWP), así la firma se revisa en cualquier actualización.
+	OPRO_Updater::init();
 	// v1.5: Piloto automático (revisa y propone; aplica solo lo aprobado).
 	OPRO_Pilot::hooks();
 	// v1.3.1: autorreparación del diseño.
@@ -164,6 +163,46 @@ function opro_bootstrap() {
 	}
 }
 add_action( 'plugins_loaded', 'opro_bootstrap' );
+
+/**
+ * v2.9.1: tareas de una sola vez al pasar a una versión nueva (el plugin se actualiza sin reactivarse).
+ * Se compara la versión guardada con la actual; en una visita normal es una sola opción autocargada.
+ */
+function opro_maybe_upgrade() {
+	$from = (string) get_option( 'opro_db_version', '' );
+	if ( OPRO_VERSION === $from ) {
+		return;
+	}
+	// Se marca primero: si algo falla, no se repite en cada visita.
+	update_option( 'opro_db_version', OPRO_VERSION, true );
+	try {
+		if ( '' === $from || version_compare( $from, '2.9.1', '<' ) ) {
+			// La caché propia: nueva configuración (IP bloqueadas, encabezados, dominio) y advanced-cache.php nuevo.
+			if ( OPRO_Cache::own_enabled() ) {
+				OPRO_PageCache::write_config();
+				OPRO_PageCache::refresh_dropin();
+			}
+			// Registro de correos: se borran las claves de enlaces que quedaron guardadas.
+			$log = get_option( 'opro_mail_log' );
+			if ( is_array( $log ) ) {
+				foreach ( $log as $i => $e ) {
+					if ( isset( $e['excerpt'] ) ) {
+						$log[ $i ]['excerpt'] = OPRO_Mailguard::redact( (string) $e['excerpt'] );
+					}
+					if ( isset( $e['mail']['message'] ) && OPRO_Mailguard::has_secret( array( 'message' => $e['mail']['message'] ) ) ) {
+						unset( $log[ $i ]['mail'] );
+						$log[ $i ]['status'] = 'held_old';
+					}
+				}
+				update_option( 'opro_mail_log', $log, false );
+			}
+		}
+	} catch ( \Throwable $e ) {
+		// Nunca romper el sitio por una tarea de actualización.
+		unset( $e );
+	}
+}
+add_action( 'plugins_loaded', 'opro_maybe_upgrade', 5 );
 
 register_activation_hook( __FILE__, array( 'OPRO_Settings', 'activate' ) );
 register_deactivation_hook( __FILE__, 'opro_deactivate' );

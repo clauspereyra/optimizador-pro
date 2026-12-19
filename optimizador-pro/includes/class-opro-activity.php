@@ -113,7 +113,13 @@ class OPRO_Activity {
 				}
 			}
 		}
-		$ip = filter_var( trim( $raw ), FILTER_VALIDATE_IP );
+		if ( 'REMOTE_ADDR' === $header ) {
+			$ip = filter_var( trim( $raw ), FILTER_VALIDATE_IP );
+		} else {
+			// v2.9.1: desde un encabezado solo se acepta una IP pública. Antes "CF-Connecting-IP: 127.0.0.1"
+			// hacía pasar al visitante por el propio servidor y se salteaba todo el firewall.
+			$ip = filter_var( trim( $raw ), FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		}
 		if ( ! $ip ) {
 			$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? filter_var( wp_unslash( $_SERVER['REMOTE_ADDR'] ), FILTER_VALIDATE_IP ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		}

@@ -200,7 +200,7 @@ class OPRO_Admin_Protect {
 		echo '<h3>' . esc_html__( 'Excepciones', 'optimizador-pro' ) . '</h3>';
 		/* translators: %s: ip */
 		echo '<p><label>' . esc_html__( 'IPs que nunca se bloquean (una por línea; acepta 190.12. o rangos 190.12.0.0/16)', 'optimizador-pro' ) . '<br><textarea name="allow_ips" id="opro-fw-ips" rows="3" class="large-text code">' . esc_textarea( $fw['allow_ips'] ) . '</textarea></label> <button type="button" class="button button-small" id="opro-fw-myip" data-ip="' . esc_attr( $ip ) . '">' . esc_html( sprintf( __( 'Agregar mi IP (%s)', 'optimizador-pro' ), $ip ) ) . '</button></p>';
-		echo '<p><label>' . esc_html__( 'Direcciones que no se revisan (una por línea, parte de la URL; por ejemplo un webhook de pagos)', 'optimizador-pro' ) . '<br><textarea name="skip_urls" rows="2" class="large-text code">' . esc_textarea( $fw['skip_urls'] ) . '</textarea></label></p>';
+		echo '<p><label>' . esc_html__( 'Direcciones que no se revisan (una por línea: el comienzo de la ruta, como /wc-api/, o un tramo de la ruta, como mercadopago; la parte después de ? no cuenta)', 'optimizador-pro' ) . '<br><textarea name="skip_urls" rows="2" class="large-text code">' . esc_textarea( $fw['skip_urls'] ) . '</textarea></label></p>';
 		echo '<p><button type="button" class="button button-primary opro-pr-save" data-op="fw_save">' . esc_html__( 'Guardar el firewall', 'optimizador-pro' ) . '</button> ';
 		if ( 'off' !== $fw['mode'] ) {
 			echo self::btn( 'fw_test', __( 'Probar con un ataque de ejemplo', 'optimizador-pro' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -633,7 +633,14 @@ class OPRO_Admin_Protect {
 		echo '</select>. ' . esc_html__( 'Guardar las últimas', 'optimizador-pro' ) . ' <input type="number" name="keep_files" min="1" max="5" value="' . esc_attr( $bk['keep_files'] ) . '" class="small-text"></p>';
 		echo '<p><label><input type="checkbox" name="include_plugins" value="1"' . checked( $bk['include_plugins'], 1, false ) . '> ' . esc_html__( 'Incluir los plugins en la copia completa (recomendado si tenés plugins pagos, que no se pueden volver a bajar de wordpress.org)', 'optimizador-pro' ) . '</label></p>';
 		/* translators: %s: email */
-		echo '<p><label><input type="checkbox" name="email_db" value="1"' . checked( $bk['email_db'], 1, false ) . '> ' . esc_html( sprintf( __( 'Mandarme la base de datos por email a %s si pesa menos de 8 MB (copia fuera del hosting, sin configurar nada)', 'optimizador-pro' ), get_option( 'admin_email' ) ) ) . '</label></p>';
+		echo '<p><label><input type="checkbox" name="email_db" value="1"' . checked( $bk['email_db'], 1, false ) . '> ' . esc_html( sprintf( __( 'Mandarme la base de datos por email a %s si pesa menos de 8 MB, en un zip con contraseña (copia fuera del hosting, sin configurar nada)', 'optimizador-pro' ), get_option( 'admin_email' ) ) ) . '</label></p>';
+		if ( $bk['email_db'] ) {
+			if ( OPRO_Backup::can_encrypt_zip() && OPRO_Admin::can_security() ) {
+				echo '<p class="description">' . esc_html__( 'Contraseña de los zip que llegan por email (guardala en tu gestor de contraseñas):', 'optimizador-pro' ) . ' <code>' . esc_html( OPRO_Backup::email_password() ) . '</code></p>';
+			} elseif ( ! OPRO_Backup::can_encrypt_zip() ) {
+				echo '<p class="description" style="color:#b32d2e">' . esc_html__( 'Este hosting no permite armar zip con contraseña: por seguridad la base no se manda por email.', 'optimizador-pro' ) . '</p>';
+			}
+		}
 		echo '<p><button type="button" class="button button-primary opro-pr-save" data-op="bk_save">' . esc_html__( 'Guardar', 'optimizador-pro' ) . '</button></p></div>';
 
 		echo '<p>';
@@ -819,7 +826,7 @@ class OPRO_Admin_Protect {
 					return array( 'changed' => array( __( 'Modo registrar: el ataque de ejemplo pasó, pero quedó anotado en el registro.', 'optimizador-pro' ) ) );
 				}
 				/* translators: %d: code */
-				return new WP_Error( 'opro', sprintf( __( 'El ataque de ejemplo no se bloqueó (respuesta %d). Puede que una caché del hosting responda antes que WordPress; probá con ?opro_fw_test=<script> en una ventana de incógnito.', 'optimizador-pro' ), $t['code'] ) );
+				return new WP_Error( 'opro', sprintf( __( 'El ataque de ejemplo no se bloqueó (respuesta %d). Puede que una caché del hosting responda antes que WordPress, o que el firewall esté en modo "solo registrar".', 'optimizador-pro' ), $t['code'] ) );
 			case 'fw_unban':
 				OPRO_Firewall::unban( $id );
 				return array( 'changed' => array( __( 'IP desbloqueada.', 'optimizador-pro' ) ) );

@@ -139,9 +139,38 @@ class OPRO_PageCache {
 			'dir'     => untrailingslashit( $dir ),
 			'exclude' => array_values( array_unique( $exclude ) ),
 			'cookies' => implode( '|', $cookies ),
+			// v2.9.1: IP bloqueadas por el firewall (no reciben copias) y encabezados de seguridad también desde la caché.
+			'bans'    => $dir . 'bans.php',
+			'headers' => self::security_headers(),
+			'host'    => is_multisite() ? '' : strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) . ( wp_parse_url( home_url(), PHP_URL_PORT ) ? ':' . wp_parse_url( home_url(), PHP_URL_PORT ) : '' ) ),
 		);
+		if ( class_exists( 'OPRO_Firewall' ) ) {
+			OPRO_Firewall::write_bans_file();
+		}
 		$php = "<?php\n// Optimizador Pro: configuración de la caché (se regenera al guardar).\nif ( ! defined( 'ABSPATH' ) ) { exit; }\nreturn " . var_export( $data, true ) . ";\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
 		return false !== @file_put_contents( self::config_file(), $php, LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	}
+
+	/**
+	 * Encabezados de seguridad que el firewall manda por PHP (si está activado), para repetirlos en la caché.
+	 *
+	 * @return array nombre => valor
+	 */
+	private static function security_headers() {
+		if ( ! class_exists( 'OPRO_Firewall' ) ) {
+			return array();
+		}
+		$fw = OPRO_Firewall::config();
+		if ( empty( $fw['headers_php'] ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( OPRO_Firewall::header_list() as $k => $v ) {
+			if ( preg_match( '/^[A-Za-z\-]+$/', $k ) && false === strpbrk( (string) $v, "\r\n" ) ) {
+				$out[ $k ] = (string) $v;
+			}
+		}
+		return $out;
 	}
 
 	/**

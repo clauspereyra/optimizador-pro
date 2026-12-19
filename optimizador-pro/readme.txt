@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.9.0
+Stable tag: 2.9.1
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,21 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.9.1 =
+* Seguridad: las actualizaciones van firmadas. Cada sitio revisa la firma (Ed25519) y que ningún archivo esté cambiado, de más o de menos, antes de instalar. Aunque alguien tomara la cuenta de GitHub, no puede publicar una versión que los sitios acepten.
+* Seguridad: la verificación en 2 pasos tiene un tope de 10 códigos por hora por cuenta, sin importar cuántas veces se escriba la contraseña. Pasado el tope, la cuenta se traba una hora y se le avisa por email al dueño. Para desactivarla o regenerar códigos hace falta un código válido.
+* Seguridad: el límite de intentos de ingreso viene encendido.
+* Seguridad: la dirección propia de ingreso ya no se revela por /login, /admin, wp-signup.php, wp-activate.php ni por el aviso de cerrar sesión; wp-login.php muestra la página 404 del sitio, sin redirigir.
+* Seguridad: el firewall ya no acepta una IP privada o local desde encabezados (CF-Connecting-IP: 127.0.0.1 salteaba todo), y la prueba del panel usa un token de un solo uso.
+* Seguridad: "Direcciones que no se revisan" y el bloqueo por país miran solo la ruta, no la parte después de "?".
+* Seguridad: la caché de páginas no les entrega copias a las IP bloqueadas, repite los encabezados de seguridad, solo guarda el dominio del sitio, ignora X-Forwarded-Proto del visitante y no cachea direcciones con caracteres inválidos.
+* Seguridad: deshacer un cambio de seguridad (cuarentena, núcleo reparado, tareas borradas, blindaje, caché) pide el mismo permiso que hacerlo; "Deshacer todo lo de hoy" ya no los incluye.
+* Seguridad: el Guardián de correos no retiene ni guarda enlaces para cambiar contraseñas; se borran los que quedaron en el registro.
+* Seguridad: la base de datos por email va en un zip con contraseña (se ve en el panel); descargar copias pide el mismo permiso que crearlas; las copias automáticas se pausan si la carpeta privada queda expuesta.
+* Seguridad: en multisitio, prender o apagar la caché pide permisos de superadministrador.
+* Seguridad: si la clave de Turnstile ya no se puede leer, el panel lo avisa (antes dejaba pasar a todos sin decir nada).
+* Interno: tareas de actualización entre versiones (opro_db_version).
 
 = 2.9.0 =
 * Las actualizaciones ahora salen de GitHub (github.com/clauspereyra/optimizador-pro): cada versión publicada ahí aparece sola en Plugins de todos los sitios, con el botón Actualizar de siempre.

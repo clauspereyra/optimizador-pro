@@ -27,6 +27,12 @@ class OPRO_Updater {
 	/** Dirección de antes (hasta 2.8.x): se trata como "por defecto". */
 	const LEGACY = 'https://condimo.com/optimizador-pro/update.json';
 	const OPTION = 'opro_update_url';
+	/**
+	 * Clave pública Ed25519 de las versiones oficiales (v2.9.1). Cada zip trae firma.json (la lista de archivos
+	 * con su SHA-256) y firma.sig (la firma de esa lista). La clave privada no está en GitHub: aunque alguien
+	 * tomara la cuenta, no puede publicar una versión que los sitios acepten.
+	 */
+	const PUBKEY = 'rPk1YX28cG1e5hmewxAYjzQKC5WUZos87BqLTocJv64=';
 
 	/**
 	 * Enganches.
@@ -288,13 +294,89 @@ class OPRO_Updater {
 			return $source;
 		}
 		global $wp_filesystem;
+		if ( ! is_file( trailingslashit( $source ) . 'optimizador-pro.php' ) ) {
+			return new WP_Error( 'opro_pkg', __( 'El zip de la actualización no parece ser de Optimizador Pro.', 'optimizador-pro' ) );
+		}
+		// v2.9.1: toda actualización de este plugin tiene que venir firmada (se revisa antes de reemplazar nada).
+		$ok = self::verify_folder( $source );
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
 		$want = trailingslashit( $remote_source ) . dirname( plugin_basename( OPRO_FILE ) ) . '/';
 		if ( ! $wp_filesystem || untrailingslashit( $source ) === untrailingslashit( $want ) ) {
 			return $source;
 		}
-		if ( ! $wp_filesystem->exists( trailingslashit( $source ) . 'optimizador-pro.php' ) ) {
-			return new WP_Error( 'opro_pkg', __( 'El zip de la actualización no parece ser de Optimizador Pro.', 'optimizador-pro' ) );
-		}
 		return $wp_filesystem->move( $source, $want ) ? $want : $source;
+	}
+
+	/**
+	 * Revisa la firma de una versión descomprimida (v2.9.1).
+	 * Tiene que estar firma.json firmado con la clave oficial, y cada archivo tiene que coincidir con su SHA-256,
+	 * sin archivos de más ni de menos.
+	 *
+	 * @param string $dir Carpeta del plugin descomprimida.
+	 * @return true|WP_Error
+	 */
+	public static function verify_folder( $dir ) {
+		if ( defined( 'OPRO_SKIP_UPDATE_SIGNATURE' ) && OPRO_SKIP_UPDATE_SIGNATURE ) {
+			return true; // Solo para emergencias: se define a mano en wp-config.php.
+		}
+		$fail = function ( $why ) {
+			if ( class_exists( 'OPRO_Activity' ) ) {
+				OPRO_Activity::log( 'blocked', __( 'Actualización de Optimizador Pro rechazada: ', 'optimizador-pro' ) . $why, '' );
+			}
+			return new WP_Error( 'opro_sig', __( 'La actualización de Optimizador Pro no se instaló porque su firma no es válida', 'optimizador-pro' ) . ' (' . $why . '). ' . __( 'Puede ser un paquete alterado: no la instales a mano y avisale a Condimo.', 'optimizador-pro' ) );
+		};
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
+			return $fail( __( 'el servidor no tiene la extensión sodium de PHP', 'optimizador-pro' ) );
+		}
+		$dir  = trailingslashit( $dir );
+		$json = is_file( $dir . 'firma.json' ) ? (string) file_get_contents( $dir . 'firma.json' ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$sig  = is_file( $dir . 'firma.sig' ) ? base64_decode( trim( (string) file_get_contents( $dir . 'firma.sig' ) ), true ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		if ( '' === $json || false === $sig || SODIUM_CRYPTO_SIGN_BYTES !== strlen( $sig ) ) {
+			return $fail( __( 'falta la firma', 'optimizador-pro' ) );
+		}
+		$pk = base64_decode( self::PUBKEY, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		try {
+			$valid = sodium_crypto_sign_verify_detached( $sig, $json, $pk );
+		} catch ( \Throwable $e ) {
+			$valid = false;
+		}
+		if ( ! $valid ) {
+			return $fail( __( 'la firma no corresponde a Condimo', 'optimizador-pro' ) );
+		}
+		$m = json_decode( $json, true );
+		if ( ! is_array( $m ) || empty( $m['files'] ) || ! is_array( $m['files'] ) ) {
+			return $fail( __( 'lista de archivos ilegible', 'optimizador-pro' ) );
+		}
+		// Una versión vieja firmada no puede volver a instalarse como "actualización" (bajaría a una versión con fallas ya corregidas).
+		$ver = isset( $m['version'] ) ? (string) $m['version'] : '';
+		if ( '' === $ver || version_compare( $ver, OPRO_VERSION, '<' ) ) {
+			return $fail( __( 'es una versión anterior a la instalada', 'optimizador-pro' ) );
+		}
+		$found = array();
+		$it    = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $it as $f ) {
+			if ( $f->isDir() ) {
+				continue;
+			}
+			$rel = str_replace( '\\', '/', substr( $f->getPathname(), strlen( $dir ) ) );
+			if ( 'firma.json' === $rel || 'firma.sig' === $rel ) {
+				continue;
+			}
+			$found[ $rel ] = true;
+			if ( ! isset( $m['files'][ $rel ] ) ) {
+				return $fail( __( 'archivo de más: ', 'optimizador-pro' ) . $rel );
+			}
+			if ( ! hash_equals( (string) $m['files'][ $rel ], (string) hash_file( 'sha256', $f->getPathname() ) ) ) {
+				return $fail( __( 'archivo modificado: ', 'optimizador-pro' ) . $rel );
+			}
+		}
+		foreach ( array_keys( $m['files'] ) as $rel ) {
+			if ( ! isset( $found[ $rel ] ) ) {
+				return $fail( __( 'falta el archivo: ', 'optimizador-pro' ) . $rel );
+			}
+		}
+		return true;
 	}
 }

@@ -2,3 +2,6 @@
 .DS_Store
 Thumbs.db
 notes.md
+# La clave privada de firma NUNCA va al repositorio.
+*NO-COMPARTIR*
+*.key

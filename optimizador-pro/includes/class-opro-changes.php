@@ -91,6 +91,11 @@ class OPRO_Changes {
 	}
 
 	/**
+	 * Cambios de seguridad: piden permisos de seguridad para deshacerse y no entran en "Deshacer todo lo de hoy" (v2.9.1).
+	 */
+	const SECURITY_TYPES = array( 'quarantine', 'corerepair', 'cron', 'hardening', 'pagecache_switch' );
+
+	/**
 	 * Deshace un cambio.
 	 *
 	 * @param string $id Id del cambio.
@@ -104,6 +109,11 @@ class OPRO_Changes {
 			}
 			if ( ! empty( $c['undone'] ) ) {
 				return new WP_Error( 'opro_undo', __( 'Ese cambio ya se deshizo.', 'optimizador-pro' ) );
+			}
+			// v2.9.1: deshacer un cambio de seguridad pide el mismo permiso que hacerlo (y respeta DISALLOW_FILE_MODS).
+			// Antes cualquier administrador podía devolver un archivo de la cuarentena o un archivo del núcleo modificado.
+			if ( in_array( $c['type'], self::SECURITY_TYPES, true ) && ! OPRO_Admin::can_security() ) {
+				return new WP_Error( 'opro_undo', __( 'Deshacer este cambio de seguridad pide el permiso de instalar plugins (en multisitio, de superadministrador). Si wp-config.php tiene DISALLOW_FILE_MODS, no se puede deshacer desde el panel.', 'optimizador-pro' ) );
 			}
 			self::$skipped = 0;
 			$ok            = self::restore( $c['type'], $c['data'] );

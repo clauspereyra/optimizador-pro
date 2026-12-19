@@ -225,17 +225,22 @@ class OPRO_Shield {
 		if ( is_user_logged_in() ) {
 			return; // Quien tiene sesión ya pasó por el ingreso.
 		}
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		$act  = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 		// El ingreso tiene su propia protección; los avisos de pagos y webhooks llegan de servidores de otros países.
-		if ( preg_match( '#wp-login\.php(?!\?action=(register|lostpassword))|xmlrpc\.php|/wc-api/|webhook|ipn|notification|callback|mercadopago|stripe|paypal#i', $uri ) ) {
+		// v2.9.1: se mira solo la ruta (antes "?paypal=1" en la dirección salteaba el bloqueo).
+		if ( ( 'wp-login.php' === basename( $path ) && ! in_array( $act, array( 'register', 'lostpassword' ), true ) ) || 'xmlrpc.php' === basename( $path ) ) {
+			return;
+		}
+		$route = isset( $_GET['rest_route'] ) ? (string) wp_unslash( $_GET['rest_route'] ) : '';
+		$pay   = '#/(?:wc-api|ipn|[^/]*(?:webhook|notification|callback|mercadopago|stripe|paypal)[^/]*)(?:/|$)#i';
+		if ( isset( $_GET['wc-api'] ) || preg_match( $pay, $path ) || ( '' !== $route && preg_match( $pay, $route ) ) ) {
 			return;
 		}
 		$fw = class_exists( 'OPRO_Firewall' ) ? OPRO_Firewall::config() : array( 'skip_urls' => '' );
-		foreach ( preg_split( '/\r\n|\r|\n/', (string) $fw['skip_urls'] ) as $skip ) {
-			$skip = trim( $skip );
-			if ( '' !== $skip && false !== strpos( $uri, $skip ) ) {
-				return;
-			}
+		if ( OPRO_Firewall::uri_skipped( (string) $fw['skip_urls'] ) ) {
+			return;
 		}
 		// phpcs:enable
 		$ip = OPRO_Activity::ip();
@@ -307,7 +312,7 @@ class OPRO_Shield {
 		$done = array();
 		foreach ( array( $ip, $email ) as $v ) {
 			$v = strtolower( trim( (string) $v ) );
-			if ( '' === $v || '0.0.0.0' === $v || ( filter_var( $v, FILTER_VALIDATE_IP ) && OPRO_Firewall::is_loopback( $v ) ) ) {
+			if ( '' === $v || '0.0.0.0' === $v || ( filter_var( $v, FILTER_VALIDATE_IP ) && OPRO_Firewall::is_self_ip( $v ) ) ) {
 				continue;
 			}
 			if ( ! in_array( $v, $deny, true ) ) {
@@ -317,7 +322,7 @@ class OPRO_Shield {
 		}
 		$c['deny'] = implode( "\n", array_slice( $deny, -500 ) );
 		update_option( OPRO_Antispam::OPTION, $c, true );
-		if ( $ip && filter_var( $ip, FILTER_VALIDATE_IP ) && ! OPRO_Firewall::is_loopback( $ip ) ) {
+		if ( $ip && filter_var( $ip, FILTER_VALIDATE_IP ) && ! OPRO_Firewall::is_self_ip( $ip ) ) {
 			OPRO_Firewall::ban( $ip, __( 'Marcado como spam', 'optimizador-pro' ) );
 		}
 		return $done;

@@ -1,5 +1,7 @@
 # Publica una versión nueva del plugin.
 # Se dispara al subir una etiqueta tipo v2.9.1 (o a mano desde la pestaña Actions).
+# Antes de publicar revisa que la versión esté firmada (herramientas/firmar.php) y que nada haya cambiado después:
+# los sitios con 2.9.1 o posterior rechazan cualquier versión sin firma válida.
 # Arma optimizador-pro-X.Y.Z.zip con la carpeta optimizador-pro/ y crea la Release con el zip adjunto.
 # Todos los WordPress con el plugin la ven en Plugins en unas horas (o al tocar "Comprobar de nuevo").
 name: Publicar versión
@@ -33,9 +35,12 @@ jobs:
             exit 1
           fi
 
+      - name: Verificar la firma
+        run: php herramientas/verificar.php optimizador-pro
+
       - name: Armar el zip
         run: |
-          zip -rq "optimizador-pro-${{ steps.v.outputs.version }}.zip" optimizador-pro -x '*.DS_Store' '*/.git*'
+          zip -rqX "optimizador-pro-${{ steps.v.outputs.version }}.zip" optimizador-pro -x '*.DS_Store' '*/.git*'
 
       - name: Notas de la versión (del changelog de readme.txt)
         run: |

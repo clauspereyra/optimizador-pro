@@ -449,10 +449,21 @@ class OPRO_Admin_Measure {
 			'ev_whatsapp' => array( __( 'Clic en WhatsApp', 'optimizador-pro' ), 'click_whatsapp', 'Contact', 'opro_whatsapp' ),
 			'ev_tel'      => array( __( 'Clic en teléfono o email', 'optimizador-pro' ), 'click_phone / click_email', 'Contact', 'opro_phone / opro_email' ),
 		);
+		if ( class_exists( 'WooCommerce' ) ) {
+			$rows['ev_wc'] = array( __( 'Tienda WooCommerce: ver producto, agregar al carrito, iniciar pago y comprar', 'optimizador-pro' ), 'view_item / add_to_cart / begin_checkout / purchase', 'ViewContent / AddToCart / InitiateCheckout / Purchase', $c['ga4_on'] ? 'opro_view_item … opro_purchase' : 'view_item … purchase' );
+		}
 		foreach ( $rows as $k => $r ) {
 			echo '<tr><td><label><input type="checkbox" name="' . esc_attr( $k ) . '" value="1"' . checked( $c[ $k ], 1, false ) . '> ' . esc_html( $r[0] ) . '</label></td><td><code>' . esc_html( $r[1] ) . '</code></td><td><code>' . esc_html( $r[2] ) . '</code></td><td><code>' . esc_html( $r[3] ) . '</code></td></tr>';
 		}
 		echo '</tbody></table>';
+		if ( isset( $rows['ev_wc'] ) ) {
+			$wc_other = OPRO_Woo::conflicts();
+			if ( $wc_other ) {
+				/* translators: %s: plugins */
+				echo '<p class="opro-warning">' . esc_html( sprintf( __( '%s puede estar mandando las compras. Si activás las de la tienda acá, apagalas ahí: si no, cada venta se cuenta dos veces.', 'optimizador-pro' ), implode( ', ', $wc_other ) ) ) . '</p>';
+			}
+			echo '<p class="opro-muted">' . esc_html__( 'En Analytics el valor de la compra es el de los productos, sin envío ni impuestos (así lo pide Google): por eso puede ser menor que el total del pedido. Meta recibe el total. Con la API de conversiones activa, la venta también sale desde el servidor cuando se confirma el pago, aunque el cliente no vuelva a la página de gracias.', 'optimizador-pro' ) . '</p>';
+		}
 		echo '<p><button type="button" class="button button-primary opro-pr-save" data-op="trk_save">' . esc_html__( 'Guardar', 'optimizador-pro' ) . '</button></p></div>';
 		echo '<details><summary><strong>' . esc_html__( 'Para que cuenten como conversiones en Analytics', 'optimizador-pro' ) . '</strong></summary><ol>';
 		echo '<li>' . esc_html__( 'Esperá a que pase cada acción una vez (podés probar vos desde una ventana de incógnito) y hasta 24 horas.', 'optimizador-pro' ) . '</li>';
@@ -520,7 +531,7 @@ class OPRO_Admin_Measure {
 		switch ( $op ) {
 			case 'trk_save':
 				$in = array();
-				foreach ( array( 'ga4_on', 'ga4_id', 'px_on', 'px_id', 'capi_on', 'capi_token', 'capi_token_delete', 'capi_test', 'capi_pv', 'delay', 'skip_admins', 'ev_forms', 'ev_whatsapp', 'ev_tel' ) as $k ) {
+				foreach ( array( 'ga4_on', 'ga4_id', 'px_on', 'px_id', 'capi_on', 'capi_token', 'capi_token_delete', 'capi_test', 'capi_pv', 'delay', 'skip_admins', 'ev_forms', 'ev_whatsapp', 'ev_tel', 'ev_wc' ) as $k ) {
 					$v = $p( $k );
 					if ( null !== $v ) {
 						$in[ $k ] = $v;

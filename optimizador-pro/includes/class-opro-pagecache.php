@@ -157,14 +157,15 @@ class OPRO_PageCache {
 	 * @return array nombre => valor
 	 */
 	private static function security_headers() {
-		if ( ! class_exists( 'OPRO_Firewall' ) ) {
-			return array();
+		$out = array();
+		$csp = get_option( 'opro_csp' );
+		if ( is_array( $csp ) && ! empty( $csp['on'] ) ) {
+			$out[ OPRO_CSP::HEADER ] = str_replace( array( "\r", "\n" ), '', OPRO_CSP::policy() ); // v2.11.
 		}
 		$fw = OPRO_Firewall::config();
 		if ( empty( $fw['headers_php'] ) ) {
-			return array();
+			return $out;
 		}
-		$out = array();
 		foreach ( OPRO_Firewall::header_list() as $k => $v ) {
 			if ( preg_match( '/^[A-Za-z\-]+$/', $k ) && false === strpbrk( (string) $v, "\r\n" ) ) {
 				$out[ $k ] = (string) $v;

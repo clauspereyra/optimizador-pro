@@ -18,6 +18,9 @@ class OPRO_SEO_GEO {
 		if ( OPRO_Settings::on( 'robots_txt' ) ) {
 			add_filter( 'robots_txt', array( __CLASS__, 'robots_txt' ), 9999, 2 );
 		}
+		if ( OPRO_Settings::on( 'ai_no_train' ) ) {
+			add_filter( 'robots_txt', array( __CLASS__, 'robots_no_train' ), 99999, 2 ); // v2.11: último, sobre el robots.txt que haya.
+		}
 		if ( OPRO_Settings::on( 'llms_txt' ) && ! self::seo_plugin_llms() ) {
 			add_action( 'parse_request', array( __CLASS__, 'maybe_serve_llms' ), 1 );
 		}
@@ -151,6 +154,61 @@ class OPRO_SEO_GEO {
 			$template = OPRO_Settings::default_robots();
 		}
 		return str_replace( '{sitemap}', self::sitemap_url(), $template ) . "\n";
+	}
+
+	/**
+	 * Robots que leen el sitio para entrenar modelos (no para buscar ni citar).
+	 *
+	 * @return string[]
+	 */
+	public static function training_bots() {
+		return array( 'GPTBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'meta-externalagent', 'Bytespider', 'Amazonbot' );
+	}
+
+	/**
+	 * Saca a los robots de entrenamiento de los grupos donde estén y les cierra el sitio en un grupo propio.
+	 * Los de búsqueda y los que abren una página porque alguien preguntó quedan como estaban.
+	 *
+	 * @param string $txt    robots.txt.
+	 * @param bool   $public Si el sitio es público.
+	 * @return string
+	 */
+	public static function robots_no_train( $txt, $public = true ) {
+		if ( ! $public ) {
+			return $txt;
+		}
+		$ban    = array_map( 'strtolower', self::training_bots() );
+		$out    = array();
+		$agents = 0;     // Robots que quedan en el grupo actual.
+		$drop   = false; // El grupo se quedó sin robots: sus reglas también se van.
+		$in_ua  = false;
+		foreach ( preg_split( '/\r\n|\r|\n/', (string) $txt ) as $line ) {
+			if ( preg_match( '/^\s*user-agent\s*:\s*([^#]*)/i', $line, $m ) ) {
+				if ( ! $in_ua ) {
+					$agents = 0;
+					$drop   = false;
+				}
+				$in_ua = true;
+				if ( in_array( strtolower( trim( $m[1] ) ), $ban, true ) ) {
+					$drop = 0 === $agents;
+					continue;
+				}
+				$agents++;
+				$drop = false;
+			} elseif ( preg_match( '/^\s*(?:allow|disallow|crawl-delay)\s*:/i', $line ) ) {
+				$in_ua = false;
+				if ( $drop ) {
+					continue;
+				}
+			}
+			$out[] = $line;
+		}
+		$add = array( '', '# IA: no usar este sitio para entrenar modelos (buscar y citar sí está permitido).' );
+		foreach ( self::training_bots() as $b ) {
+			$add[] = 'User-agent: ' . $b;
+		}
+		$add[] = 'Disallow: /';
+		return rtrim( implode( "\n", $out ) ) . "\n" . implode( "\n", $add ) . "\n";
 	}
 
 	/**
@@ -518,6 +576,15 @@ class OPRO_SEO_GEO {
 	}
 
 	/**
+	 * ¿Las páginas publican el nodo de la empresa?
+	 *
+	 * @return bool
+	 */
+	public static function has_org() {
+		return (bool) self::build_schema();
+	}
+
+	/**
 	 * Imprime el schema en la home.
 	 */
 	public static function print_schema() {
@@ -602,6 +669,19 @@ class OPRO_SEO_GEO {
 				$crumbs[] = array( self::plain( $cats[0]->name ), get_category_link( $cats[0] ) );
 			}
 		}
+		if ( 'product' === $p->post_type && taxonomy_exists( 'product_cat' ) ) {
+			// v2.11: categoría del producto con sus madres.
+			$cats = get_the_terms( $p, 'product_cat' );
+			$cats = $cats && ! is_wp_error( $cats ) ? $cats : array();
+			if ( $cats ) {
+				foreach ( array_merge( array_reverse( get_ancestors( $cats[0]->term_id, 'product_cat', 'taxonomy' ) ), array( $cats[0]->term_id ) ) as $tid ) {
+					$t = get_term( $tid, 'product_cat' );
+					if ( $t && ! is_wp_error( $t ) && (int) get_option( 'default_product_cat' ) !== (int) $tid ) {
+						$crumbs[] = array( self::plain( $t->name ), get_term_link( $t ) );
+					}
+				}
+			}
+		}
 		$crumbs[] = array( $title, $url );
 		$items    = array();
 		foreach ( $crumbs as $i => $c ) {
@@ -646,6 +726,9 @@ class OPRO_SEO_GEO {
 				$graph[]              = $sn;
 				break;
 			}
+		}
+		if ( 'product' === $p->post_type && class_exists( 'WooCommerce' ) ) {
+			$page['mainEntity'] = array( '@id' => $url . '#product' ); // La ficha la publica WooCommerce (completada por OPRO_Woo).
 		}
 		$page['speakable'] = OPRO_AEO::speakable();
 		$graph[]           = $page;

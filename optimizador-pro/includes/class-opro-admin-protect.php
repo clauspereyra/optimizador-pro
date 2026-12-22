@@ -474,6 +474,41 @@ class OPRO_Admin_Protect {
 		}
 		echo ' ' . self::btn( 'headers_check', __( 'Revisar qué envía el sitio', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '<p class="opro-muted">' . esc_html__( 'Si después de activarlos algo deja de verse dentro de otro sitio (por ejemplo, tu página embebida en un iframe de otro dominio), quitalos y avisame.', 'optimizador-pro' ) . '</p></div>';
+		self::render_csp();
+	}
+
+	/**
+	 * Dominios externos (CSP en modo reporte, v2.11).
+	 */
+	private static function render_csp() {
+		$c = OPRO_CSP::config();
+		echo '<div class="opro-card" id="opro-pr-csp"><h2>' . esc_html__( 'Dominios externos que carga el sitio (CSP)', 'optimizador-pro' ) . '</h2>';
+		echo '<p class="opro-muted">' . esc_html__( 'Anota de qué dominios carga código, ventanas incrustadas y tipografías tu sitio, y a dónde manda datos, visto desde los navegadores reales. No bloquea nada. Sirve para descubrir un código ajeno: un script o un envío de datos a un dominio que no conocés es la señal típica de un sitio infectado o de un robo de tarjetas.', 'optimizador-pro' ) . '</p>';
+		if ( ! $c['on'] ) {
+			echo '<p>' . self::btn( 'csp_on', __( 'Empezar a vigilar (solo reporta)', 'optimizador-pro' ), '', '', true ) . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			return;
+		}
+		$dirs = OPRO_CSP::directives();
+		$log  = OPRO_CSP::log();
+		/* translators: %s: date */
+		echo '<p>' . self::dot( 'ok' ) . ' ' . esc_html( sprintf( __( 'Vigilando desde el %s. Se revisa 1 de cada 10 visitas, y siempre las tuyas con la sesión iniciada.', 'optimizador-pro' ), self::dt( $c['since'] ) ) ) . ' ' . self::btn( 'csp_off', __( 'Apagar', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		if ( ! $log ) {
+			echo '<p class="opro-good">✓ ' . esc_html__( 'Por ahora no apareció ningún dominio fuera de los conocidos (Google, Meta, YouTube, Vimeo y tu propio sitio).', 'optimizador-pro' ) . '</p>';
+		} else {
+			uasort(
+				$log,
+				function ( $a, $b ) {
+					return $b['first'] - $a['first'];
+				}
+			);
+			echo '<table class="opro-suggest"><thead><tr><th>' . esc_html__( 'Dominio', 'optimizador-pro' ) . '</th><th>' . esc_html__( 'Qué carga', 'optimizador-pro' ) . '</th><th>' . esc_html__( 'Visto por primera vez', 'optimizador-pro' ) . '</th><th>' . esc_html__( 'Página', 'optimizador-pro' ) . '</th><th></th></tr></thead><tbody>';
+			foreach ( $log as $k => $e ) {
+				list( $d, $h ) = explode( ' ', $k, 2 );
+				echo '<tr><td>' . self::dot( in_array( $d, array( 'script-src', 'connect-src', 'form-action', 'frame-src' ), true ) ? 'warn' : 'info' ) . ' <code>' . esc_html( $h ) . '</code></td><td>' . esc_html( $dirs[ $d ] ?? $d ) . '</td><td class="opro-muted">' . esc_html( self::dt( $e['first'] ) . ' · ' . (int) $e['count'] ) . '</td><td class="opro-muted">' . esc_html( $e['page'] ) . '</td><td>' . self::btn( 'csp_allow', __( 'Lo conozco', 'optimizador-pro' ), $k ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo '</tbody></table><p class="opro-muted">' . esc_html__( 'Si no reconocés un dominio, buscalo en Asistente → "¿De dónde sale esto?" y pasá el escáner de Seguridad. Una extensión de tu navegador también puede aparecer acá: probá en una ventana de incógnito.', 'optimizador-pro' ) . '</p><p>' . self::btn( 'csp_clear', __( 'Vaciar la lista', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		echo '</div>';
 	}
 
 	/**
@@ -686,7 +721,7 @@ class OPRO_Admin_Protect {
 	public static function op( $op, $id ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- El nonce lo verifica ajax_assist.
 		if ( ! OPRO_Admin::can_security() ) {
-			$mine = array( 'vg_monitor', 'vg_alerts', 'vg_alerts_off', 'vg_watchdog', 'vg_selfheal', 'mg_report', 'sh_bl_on', 'sh_bl_refresh', 'sh_bl_off', 'sh_hide_on', 'sh_weekly_test', 'mg_save', 'mg_send', 'mg_trust', 'mg_clear', 'mg_reg_off', 'mg_comments_off', 'mg_antispam_on', 'spam_save', 'spam_allow', 'spam_clear', 'fw_save', 'fw_test', 'fw_unban', 'fw_clear', 'headers_on', 'headers_off', 'headers_php_on', 'headers_php_off', 'headers_check', 'vuln_batch', 'phish_scan', 'phish_quar', 'gsb', 'domain', 'dns_check', 'dns_accept', 'bk_save', 'bk_start', 'bk_step', 'bk_cancel', 'bk_delete' );
+			$mine = array( 'vg_monitor', 'vg_alerts', 'vg_alerts_off', 'vg_watchdog', 'vg_selfheal', 'mg_report', 'sh_bl_on', 'sh_bl_refresh', 'sh_bl_off', 'sh_hide_on', 'sh_weekly_test', 'mg_save', 'mg_send', 'mg_trust', 'mg_clear', 'mg_reg_off', 'mg_comments_off', 'mg_antispam_on', 'spam_save', 'spam_allow', 'spam_clear', 'fw_save', 'fw_test', 'fw_unban', 'fw_clear', 'headers_on', 'headers_off', 'headers_php_on', 'headers_php_off', 'headers_check', 'vuln_batch', 'phish_scan', 'phish_quar', 'gsb', 'domain', 'dns_check', 'dns_accept', 'bk_save', 'bk_start', 'bk_step', 'bk_cancel', 'bk_delete', 'csp_on', 'csp_off', 'csp_allow', 'csp_clear' );
 			return in_array( $op, $mine, true ) ? new WP_Error( 'opro', __( 'Hace falta poder instalar plugins para usar la protección.', 'optimizador-pro' ) ) : null;
 		}
 		$post = function ( $k ) {
@@ -846,6 +881,17 @@ class OPRO_Admin_Protect {
 				OPRO_Firewall::save( array( 'headers_php' => 'headers_php_on' === $op ) );
 				OPRO_Cache::purge_all();
 				return array( 'changed' => array( __( 'Listo.', 'optimizador-pro' ) ) );
+			case 'csp_on':
+			case 'csp_off':
+				OPRO_CSP::set( 'csp_on' === $op );
+				return array( 'changed' => array( 'csp_on' === $op ? __( 'Vigilancia encendida. Recorré tu sitio con la sesión iniciada y volvé en unos minutos.', 'optimizador-pro' ) : __( 'Vigilancia apagada.', 'optimizador-pro' ) ) );
+			case 'csp_allow':
+				$r = OPRO_CSP::allow( $id );
+				/* translators: %s: domain */
+				return is_wp_error( $r ) ? $r : array( 'changed' => array( sprintf( __( '%s quedó como conocido.', 'optimizador-pro' ), $r ) ) );
+			case 'csp_clear':
+				delete_option( OPRO_CSP::LOG );
+				return array( 'changed' => array( __( 'Lista vacía.', 'optimizador-pro' ) ) );
 			case 'headers_check':
 				$h = OPRO_Firewall::check_headers();
 				if ( is_wp_error( $h ) ) {

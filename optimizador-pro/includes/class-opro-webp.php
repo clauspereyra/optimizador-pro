@@ -17,7 +17,7 @@ class OPRO_WebP {
 	const OPTION  = 'opro_webp';
 	const MARKER  = 'Optimizador Pro - WebP';
 	const SECONDS = 8;
-	const RULES_V = 2;
+	const RULES_V = 3;
 
 	/**
 	 * Estado guardado.
@@ -133,8 +133,7 @@ class OPRO_WebP {
 		if ( is_wp_error( $ed ) ) {
 			return 'error';
 		}
-		$ed->set_quality( self::quality() );
-		$r = $ed->save( $dest, 'image/webp' );
+		$r = self::save_as( $ed, $dest, 'image/webp', self::quality() );
 		if ( is_wp_error( $r ) || ! is_file( $dest ) ) {
 			return 'error';
 		}
@@ -159,6 +158,27 @@ class OPRO_WebP {
 			return 'bigger';
 		}
 		return 'ok';
+	}
+
+	/**
+	 * Guarda en otro formato con la calidad pedida (v2.11). Al cambiar de formato WordPress vuelve a su calidad de
+	 * fábrica e ignora set_quality(); solo respeta el filtro.
+	 *
+	 * @param WP_Image_Editor $ed   Editor.
+	 * @param string          $dest Destino.
+	 * @param string          $mime Formato.
+	 * @param int             $q    Calidad.
+	 * @return array|WP_Error
+	 */
+	public static function save_as( $ed, $dest, $mime, $q ) {
+		$f = function () use ( $q ) {
+			return (int) $q;
+		};
+		add_filter( 'wp_editor_set_quality', $f, 99999 );
+		$ed->set_quality( $q );
+		$r = $ed->save( $dest, $mime );
+		remove_filter( 'wp_editor_set_quality', $f, 99999 );
+		return $r;
 	}
 
 	/**
@@ -206,7 +226,7 @@ class OPRO_WebP {
 	 * @param int $limit Cantidad.
 	 * @return int[]
 	 */
-	private static function ids( $after, $limit ) {
+	public static function ids( $after, $limit ) {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN ('image/jpeg','image/png') AND ID > %d ORDER BY ID ASC LIMIT %d", $after, $limit ) ) );
@@ -324,21 +344,30 @@ class OPRO_WebP {
 	 * @return string[]
 	 */
 	public static function rules() {
-		return array(
-			'<IfModule mod_rewrite.c>',
-			'RewriteEngine On',
+		$avif = ! empty( OPRO_AVIF::state()['on'] );
+		return array_merge(
+			array( '<IfModule mod_rewrite.c>', 'RewriteEngine On' ),
+			// v2.11: primero AVIF (si el navegador la acepta y la copia existe).
+			$avif ? array(
+				'RewriteCond %{HTTP_ACCEPT} image/avif',
+				'RewriteCond %{REQUEST_FILENAME}.avif -f',
+				'RewriteRule \.(jpe?g|png)$ %{REQUEST_URI}.avif [NC,T=image/avif,E=opro_webp:1,L]',
+			) : array(),
+			array(
 			'RewriteCond %{HTTP_ACCEPT} image/webp',
 			'RewriteCond %{REQUEST_FILENAME}.webp -f',
 			'RewriteRule \.(jpe?g|png)$ %{REQUEST_URI}.webp [NC,T=image/webp,E=opro_webp:1,L]',
 			'</IfModule>',
 			'<IfModule mod_headers.c>',
-			'<FilesMatch "\.(jpe?g|png|webp)$">',
+			'<FilesMatch "\.(jpe?g|png|webp|avif)$">',
 			'Header append Vary Accept',
 			'</FilesMatch>',
 			'</IfModule>',
 			'<IfModule mod_mime.c>',
 			'AddType image/webp .webp',
+			'AddType image/avif .avif',
 			'</IfModule>',
+			)
 		);
 	}
 
@@ -369,15 +398,25 @@ class OPRO_WebP {
 	}
 
 	/**
+	 * Vuelve a escribir las reglas (cambió lo que se entrega).
+	 *
+	 * @return bool
+	 */
+	public static function refresh_rules() {
+		return 'server' === self::state()['mode'] ? self::set_rules( true ) : true;
+	}
+
+	/**
 	 * Una imagen ya convertida, para probar la entrega.
 	 *
+	 * @param string $ext Copia que tiene que existir (.webp o .avif).
 	 * @return string URL o ''.
 	 */
-	private static function sample_url() {
+	public static function sample_url( $ext = '.webp' ) {
 		list( $dir, $url ) = self::uploads();
 		foreach ( self::ids( 0, 200 ) as $id ) {
 			foreach ( self::files_of( $id ) as $f ) {
-				if ( is_file( $f . '.webp' ) ) {
+				if ( is_file( $f . $ext ) ) {
 					return $url . ltrim( substr( $f, strlen( $dir ) ), '/' );
 				}
 			}
@@ -402,7 +441,7 @@ class OPRO_WebP {
 				array(
 					'timeout'   => 10,
 					'sslverify' => false,
-					'headers'   => array( 'Accept' => 'image/avif,image/webp,image/*,*/*;q=0.8' ),
+					'headers'   => array( 'Accept' => 'image/webp,image/*,*/*;q=0.8' ),
 				)
 			);
 			$type = is_wp_error( $res ) ? '' : (string) wp_remote_retrieve_header( $res, 'content-type' );
@@ -529,6 +568,7 @@ class OPRO_WebP {
 					self::convert_file( $f );
 				}
 			}
+			OPRO_AVIF::queue( $id ); // v2.11.
 		}
 		return $meta;
 	}
@@ -539,6 +579,7 @@ class OPRO_WebP {
 	 * @param int $id Adjunto.
 	 */
 	public static function on_delete( $id ) {
+		OPRO_AVIF::delete_copies( $id );
 		foreach ( self::files_of( $id ) as $f ) {
 			if ( is_file( $f . '.webp' ) ) {
 				@unlink( $f . '.webp' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink

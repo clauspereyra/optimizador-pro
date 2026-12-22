@@ -117,6 +117,12 @@ class OPRO_Settings {
 				'desc'  => __( 'Agrega <link rel="preload" fetchpriority="high"> para la imagen principal de la home (configurable en "SEO y GEO") y para la URL indicada en cada página (caja "Optimizador" en el editor).', 'optimizador-pro' ),
 				'risk'  => 'bajo',
 			),
+			'lcp_auto'               => array(
+				'group' => 'rendimiento',
+				'label' => __( 'Imagen principal automática (LCP)', 'optimizador-pro' ),
+				'desc'  => __( 'El plugin aprende solo cuál es la imagen más grande de cada página (también los fondos de Elementor), por separado en celular y computadora, y la carga primero. Aprende con las primeras 2 visitas de cada página, o con una sola tuya con la sesión iniciada. Si cargaste una dirección a mano, se respeta la tuya.', 'optimizador-pro' ),
+				'risk'  => 'bajo',
+			),
 			'preconnect'             => array(
 				'group' => 'rendimiento',
 				'label' => __( 'Preconectar dominios externos', 'optimizador-pro' ),
@@ -188,6 +194,12 @@ class OPRO_Settings {
 				'label' => __( 'Publicar /llms.txt', 'optimizador-pro' ),
 				'desc'  => __( 'Genera un archivo llms.txt con la descripción del sitio y sus páginas principales, para buscadores con IA. No funciona si ya existe un archivo llms.txt físico.', 'optimizador-pro' ),
 				'risk'  => 'bajo',
+			),
+			'ai_no_train'            => array(
+				'group' => 'geo',
+				'label' => __( 'IA: permitir buscar y citar, no entrenar', 'optimizador-pro' ),
+				'desc'  => __( 'Les pide en robots.txt a los robots que juntan textos para entrenar modelos (GPTBot, ClaudeBot, Google-Extended, CCBot, Meta, ByteDance, Amazon) que no lean el sitio. Los que buscan y citan (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot, Bingbot) siguen entrando, así que podés aparecer en las respuestas. Es un pedido: los robots serios lo respetan. No funciona si existe un archivo robots.txt físico.', 'optimizador-pro' ),
+				'risk'  => 'medio',
 			),
 			'remove_generator'       => array(
 				'group' => 'seguridad',
@@ -276,7 +288,7 @@ class OPRO_Settings {
 	 * @return array
 	 */
 	public static function toggle_keys() {
-		return array( 'disable_comments', 'forms_where_used', 'sitemap_no_xsl', 'img_dimensions', 'watchdog', 'js_errors', 'self_heal', 'link_phones', 'hide_contacts', 'hide_placeholders', 'delay_third', 'defer_js', 'lazy_iframes', 'async_css', 'local_gfonts', 'unused_icons', 'disable_emojis', 'disable_embeds', 'dashicons_frontend', 'heartbeat', 'limit_revisions', 'disable_self_pings', 'lcp_preload', 'preconnect', 'gtm', 'webp_upload', 'resize_upload', 'robots_txt', 'seo_meta', 'sitemap_hide_users', 'sitemap_hide_templates', 'schema', 'llms_txt', 'remove_generator', 'disable_xmlrpc', 'block_user_enum', 'disallow_file_edit' );
+		return array( 'lcp_auto', 'ai_no_train', 'wc_fragments', 'indexnow', 'ai_visits', 'disable_comments', 'forms_where_used', 'sitemap_no_xsl', 'img_dimensions', 'watchdog', 'js_errors', 'self_heal', 'link_phones', 'hide_contacts', 'hide_placeholders', 'delay_third', 'defer_js', 'lazy_iframes', 'async_css', 'local_gfonts', 'unused_icons', 'disable_emojis', 'disable_embeds', 'dashicons_frontend', 'heartbeat', 'limit_revisions', 'disable_self_pings', 'lcp_preload', 'preconnect', 'gtm', 'webp_upload', 'resize_upload', 'robots_txt', 'seo_meta', 'sitemap_hide_users', 'sitemap_hide_templates', 'schema', 'llms_txt', 'remove_generator', 'disable_xmlrpc', 'block_user_enum', 'disallow_file_edit' );
 	}
 
 	/**

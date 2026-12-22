@@ -963,14 +963,14 @@ class OPRO_Audit {
 				$this->tip(
 					__( 'En LiteSpeed Cache activá "Imágenes en el viewport (VPI)" o excluí esa imagen del lazy load. En Elementor, activá "Carga de imágenes optimizada".', 'optimizador-pro' ),
 					__( 'En Elementor activá "Carga de imágenes optimizada" (saca el lazy load de la primera imagen) y desactivá el lazy load del plugin de caché para esa imagen, si lo tiene.', 'optimizador-pro' )
-				) );
+				), 'lcp_auto' );
 		}
 
 		if ( ! $a['preload_image'] && ! $a['has_fetchpriority'] ) {
 			$this->add( 'lcp_priority', 'rendimiento', 'warn', 'alto', __( 'La imagen principal (LCP) no tiene prioridad', 'optimizador-pro' ),
 				__( 'No hay ninguna imagen con preload ni fetchpriority="high". Si la imagen principal es un fondo de Elementor, el navegador la descubre recién al leer el CSS.', 'optimizador-pro' ),
-				__( 'Activá "Precargar la imagen principal (LCP)" (el plugin propone la URL automáticamente). Mejor aún: en el hero, usá un widget Imagen en WebP en lugar de un fondo CSS.', 'optimizador-pro' ),
-				'lcp_preload' );
+				__( 'Activá "Imagen principal automática (LCP)": el plugin aprende cuál es en cada página y la carga primero. Mejor aún: en el hero, usá un widget Imagen en WebP en lugar de un fondo CSS.', 'optimizador-pro' ),
+				'lcp_auto' );
 		}
 
 		if ( $a['animations'] > 5 ) {
@@ -1516,6 +1516,9 @@ class OPRO_Audit {
 						$blocked[] = $bot;
 					}
 				}
+			}
+			if ( OPRO_Settings::on( 'ai_no_train' ) ) {
+				$blocked = array_diff( $blocked, array_map( 'strtolower', OPRO_SEO_GEO::training_bots() ) ); // v2.11: cerrados a propósito.
 			}
 			if ( $blocked ) {
 				$this->add( 'ai_bots', 'geo', 'warn', 'medio', __( 'robots.txt bloquea bots de IA', 'optimizador-pro' ),

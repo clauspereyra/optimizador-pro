@@ -39,6 +39,7 @@ class OPRO_Tracking {
 			'ev_forms'    => 1,
 			'ev_whatsapp' => 1,
 			'ev_tel'      => 1,
+			'ev_wc'       => 0,  // v2.11: compras de WooCommerce (se enciende a mano: otro plugin puede estar mandándolas).
 		);
 	}
 
@@ -60,7 +61,7 @@ class OPRO_Tracking {
 	 */
 	public static function save( $in ) {
 		$c = self::config();
-		foreach ( array( 'ga4_on', 'px_on', 'capi_on', 'capi_pv', 'delay', 'skip_admins', 'ev_forms', 'ev_whatsapp', 'ev_tel' ) as $k ) {
+		foreach ( array( 'ga4_on', 'px_on', 'capi_on', 'capi_pv', 'delay', 'skip_admins', 'ev_forms', 'ev_whatsapp', 'ev_tel', 'ev_wc' ) as $k ) {
 			if ( array_key_exists( $k, $in ) ) {
 				$c[ $k ] = $in[ $k ] ? 1 : 0;
 			}
@@ -191,6 +192,15 @@ class OPRO_Tracking {
 		if ( is_customize_preview() || isset( $_GET['elementor-preview'] ) || is_preview() ) {
 			return true;
 		}
+		return self::skip_user();
+	}
+
+	/**
+	 * ¿El usuario actual no se mide? (sirve también en pedidos sin página, como agregar al carrito).
+	 *
+	 * @return bool
+	 */
+	public static function skip_user() {
 		$c = self::config();
 		return $c['skip_admins'] && is_user_logged_in() && current_user_can( 'edit_posts' );
 	}
@@ -218,6 +228,7 @@ class OPRO_Tracking {
 			),
 			'capi'  => ( $c['px_on'] && $c['capi_on'] && $c['capi_token'] ) ? admin_url( 'admin-ajax.php?action=opro_capi' ) : '',
 			'cpv'   => (bool) $c['capi_pv'],
+			'wc'    => $c['ev_wc'] && class_exists( 'WooCommerce' ),
 		);
 		echo "<!-- Medición: Optimizador Pro -->\n";
 		echo '<script id="opro-track" data-no-delay data-opro-keep>' . self::js( $cfg ) . "</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Configuración con wp_json_encode y código propio.
@@ -264,6 +275,13 @@ class OPRO_Tracking {
 			. 'if((C.ga||C.gaev)&&w.gtag)w.gtag("event",ga,{event_label:label,method:type});'
 			. 'if(C.px&&w.fbq)w.fbq("track",meta,{content_name:label||type},{eventID:id});'
 			. 'if(C.capi)beacon(meta,id,label||type);}'
+			// v2.11: compras de WooCommerce. Con Analytics directo (o dentro de GTM) el evento va por gtag y a Tag Manager le
+			// llega con el prefijo opro_, para no contarlo dos veces; si solo hay Tag Manager, va con el nombre estándar.
+			. 'if(C.wc)w.oproWC=function(n,x,id,ref){id=id||eid();var g=C.ga||C.gaev,t=x.total,y={};for(var k in x)if(k!=="total")y[k]=x[k];'
+			. 'w.dataLayer.push({ecommerce:null});w.dataLayer.push({event:(g?"opro_":"")+n,ecommerce:y,opro_event_id:id});if(g)w.gtag("event",n,y);'
+			. 'if(C.px&&w.fbq){var m={view_item:"ViewContent",add_to_cart:"AddToCart",begin_checkout:"InitiateCheckout",purchase:"Purchase"}[n],s=x.items.map(function(i){return{id:i.item_id,quantity:i.quantity,item_price:i.price}});'
+			. 'if(m)w.fbq("track",m,{content_type:"product",content_ids:s.map(function(i){return i.id}),contents:s,value:t===undefined?x.value:t,currency:x.currency},{eventID:id});}'
+			. 'if(n==="purchase"&&C.capi)beacon("Purchase",id,ref);if(n==="purchase"||n==="add_to_cart")load();};'
 			// Clics en WhatsApp, teléfono y email.
 			. 'd.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";'
 			. 'if(C.ev.w&&/^(https?:)?\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|chat\.whatsapp\.com)|^whatsapp:/i.test(h))send("whatsapp",(a.textContent||"").trim().slice(0,60)||"WhatsApp");'
@@ -295,11 +313,18 @@ class OPRO_Tracking {
 		}
 		$ip = class_exists( 'OPRO_Activity' ) ? OPRO_Activity::ip() : '';
 		$in = json_decode( (string) file_get_contents( 'php://input', false, null, 0, 2048 ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		if ( ! is_array( $in ) || ! in_array( $in['e'] ?? '', array( 'Lead', 'Contact', 'PageView' ), true ) || ! preg_match( '/^[a-z0-9]{8,40}$/', (string) ( $in['id'] ?? '' ) ) ) {
+		if ( ! is_array( $in ) || ! in_array( $in['e'] ?? '', array( 'Lead', 'Contact', 'PageView', 'Purchase' ), true ) || ! preg_match( '/^[a-z0-9]{8,40}$/', (string) ( $in['id'] ?? '' ) ) ) {
 			wp_die( '', '', array( 'response' => 204 ) );
 		}
 		$url = esc_url_raw( (string) ( $in['u'] ?? '' ) );
 		if ( wp_parse_url( $url, PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) {
+			wp_die( '', '', array( 'response' => 204 ) );
+		}
+		if ( 'Purchase' === $in['e'] ) {
+			// v2.11: el navegador solo dice qué pedido es (con su clave); los datos salen del pedido.
+			if ( $c['ev_wc'] && class_exists( 'WooCommerce' ) ) {
+				OPRO_Woo::from_browser( sanitize_text_field( (string) ( $in['l'] ?? '' ) ) );
+			}
 			wp_die( '', '', array( 'response' => 204 ) );
 		}
 		$event = self::event( $in['e'], $in['id'], $url, sanitize_text_field( (string) ( $in['l'] ?? '' ) ), $ip, $ua );
@@ -402,20 +427,13 @@ class OPRO_Tracking {
 	 * @return array
 	 */
 	public static function event( $name, $id, $url, $label, $ip, $ua ) {
-		$user = array(
-			'client_ip_address' => $ip,
-			'client_user_agent' => $ua,
+		$user = array_merge(
+			array(
+				'client_ip_address' => $ip,
+				'client_user_agent' => $ua,
+			),
+			self::meta_cookies( $url )
 		);
-		// phpcs:disable WordPress.Security.ValidatedSanitizedInput
-		if ( ! empty( $_COOKIE['_fbp'] ) && preg_match( '/^fb\.\d\.\d+\.\d+$/', (string) $_COOKIE['_fbp'] ) ) {
-			$user['fbp'] = (string) $_COOKIE['_fbp'];
-		}
-		if ( ! empty( $_COOKIE['_fbc'] ) && preg_match( '/^fb\.\d\.\d+\.[\w\-]+$/', (string) $_COOKIE['_fbc'] ) ) {
-			$user['fbc'] = (string) $_COOKIE['_fbc'];
-		} elseif ( preg_match( '/[?&]fbclid=([\w\-]+)/', $url, $m ) ) {
-			$user['fbc'] = 'fb.1.' . ( time() * 1000 ) . '.' . $m[1];
-		}
-		// phpcs:enable
 		$e = array(
 			'event_name'       => $name,
 			'event_time'       => time(),
@@ -428,6 +446,27 @@ class OPRO_Tracking {
 			$e['custom_data'] = array( 'content_name' => substr( $label, 0, 100 ) );
 		}
 		return $e;
+	}
+
+	/**
+	 * Cookies con las que Meta reconoce la visita.
+	 *
+	 * @param string $url Página (por si trae fbclid).
+	 * @return array fbp y fbc.
+	 */
+	public static function meta_cookies( $url ) {
+		$user = array();
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput
+		if ( ! empty( $_COOKIE['_fbp'] ) && preg_match( '/^fb\.\d\.\d+\.\d+$/', (string) $_COOKIE['_fbp'] ) ) {
+			$user['fbp'] = (string) $_COOKIE['_fbp'];
+		}
+		if ( ! empty( $_COOKIE['_fbc'] ) && preg_match( '/^fb\.\d\.\d+\.[\w\-]+$/', (string) $_COOKIE['_fbc'] ) ) {
+			$user['fbc'] = (string) $_COOKIE['_fbc'];
+		} elseif ( preg_match( '/[?&]fbclid=([\w\-]+)/', $url, $m ) ) {
+			$user['fbc'] = 'fb.1.' . ( time() * 1000 ) . '.' . $m[1];
+		}
+		// phpcs:enable
+		return $user;
 	}
 
 	/**
@@ -490,7 +529,7 @@ class OPRO_Tracking {
 	 *
 	 * @param string $name Evento.
 	 */
-	private static function count( $name, $n = 1 ) {
+	public static function count( $name, $n = 1 ) {
 		$s   = get_option( self::STATS, array() );
 		$s   = is_array( $s ) ? $s : array();
 		$day = wp_date( 'Y-m-d' );

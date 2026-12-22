@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.10.0
+Stable tag: 2.11.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,17 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.11.0 =
+* Nuevo: imagen principal automática (LCP). El plugin aprende de las primeras visitas cuál es la imagen más grande de cada página (también los fondos de Elementor), por separado en celular y computadora, la carga primero y le saca la carga diferida. Optimizaciones → Rendimiento.
+* Nuevo: "IA: permitir buscar y citar, no entrenar". Cierra en robots.txt a los robots de entrenamiento (GPTBot, ClaudeBot, Google-Extended, CCBot y otros) y deja entrar a los que buscan y citan. Optimizaciones → GEO.
+* Nuevo: AVIF con WebP de respaldo. En la prueba con fotos reales pesó la mitad que WebP con la misma calidad. Necesita que el servidor lea .htaccess y sepa crear AVIF; no se ofrece detrás de Cloudflare. Optimizaciones → Imágenes.
+* Nuevo: tienda WooCommerce en Medición (ver producto, agregar al carrito, iniciar pago y comprar) para Analytics, Meta y Tag Manager. La compra sale también desde el servidor cuando se confirma el pago, con el mismo identificador para que Meta la cuente una vez. Viene apagado: si otro plugin ya manda las compras, elegí uno solo.
+* Nuevo: ficha de producto más completa para buscadores (marca, vendedor, categorías en las migas) y presente también en plantillas de Elementor que no la publicaban. Se corrigen las migas duplicadas con WooCommerce. No actúa si hay un plugin de SEO.
+* Nuevo: "Dominios externos que carga el sitio (CSP)" en Protección: avisa si aparece un dominio desconocido que carga código o recibe datos. Solo reporta, no bloquea.
+* Rendimiento: en una visita común ya no se leen los archivos de los módulos apagados (en una instalación recién activada, de 22 archivos y 580 KB a 3 archivos y 98 KB).
+* Corregido: la calidad elegida en "Calidad JPEG/WebP" no se respetaba al crear las WebP (WordPress usaba la suya, 86). Las copias ya hechas no cambian.
+* Corregido: tres interruptores (carrito de WooCommerce, IndexNow y visitas desde IA) no se veían en la lista de cambios del modo prueba.
 
 = 2.10.0 =
 * Rendimiento: la lista negra (Spamhaus y StopForumSpam) ya no se carga entera en cada visita (1,4 MB y unos 15 MB de memoria). Ahora vive en un archivo binario y se busca directamente en el archivo.

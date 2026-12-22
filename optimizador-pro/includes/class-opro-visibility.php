@@ -356,7 +356,7 @@ class OPRO_Visibility {
 		$out['base'] = $base_ok ? 1 : 0;
 		// Problemas: robots.txt que bloquea, o el robot recibe otra cosa que un navegador.
 		$blocked = array_keys( array_filter( $out['robots'] ) );
-		$ai_rob  = array_values( array_diff( $blocked, array( 'Google-Extended', 'Applebot-Extended' ) ) );
+		$ai_rob  = array_values( array_diff( $blocked, OPRO_Settings::on( 'ai_no_train' ) ? OPRO_SEO_GEO::training_bots() : array( 'Google-Extended', 'Applebot-Extended' ) ) ); // v2.11: los de entrenamiento se cierran a propósito.
 		if ( $ai_rob ) {
 			$out['issues'][] = array( 'robots', $ai_rob );
 		}

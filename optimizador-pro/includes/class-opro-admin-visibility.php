@@ -198,7 +198,7 @@ class OPRO_Admin_Visibility {
 			if ( $h ) {
 				$t = '' === $h[1] ? '<span class="opro-good">✓ ' . (int) $h[0] . '</span>' : '<span class="opro-bad">✗ ' . esc_html( 'challenge' === $h[1] ? __( 'desafío anti-bots', 'optimizador-pro' ) : ( 'empty' === $h[1] ? __( 'página vacía', 'optimizador-pro' ) : ( $h[0] ? (string) $h[0] : __( 'sin respuesta', 'optimizador-pro' ) ) ) ) . '</span>';
 			}
-			echo '<tr><td>' . esc_html( $bot ) . '</td><td>' . ( $blocked ? '<span class="opro-bad">✗ ' . esc_html__( 'bloqueado', 'optimizador-pro' ) . '</span>' : '<span class="opro-good">✓ ' . esc_html__( 'permitido', 'optimizador-pro' ) . '</span>' ) . '</td><td>' . $t . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Armado con valores escapados.
+			echo '<tr><td>' . esc_html( $bot ) . '</td><td>' . ( $blocked && OPRO_Settings::on( 'ai_no_train' ) && in_array( $bot, OPRO_SEO_GEO::training_bots(), true ) ? '<span class="opro-muted">' . esc_html__( 'cerrado a propósito (entrenamiento)', 'optimizador-pro' ) . '</span>' : ( $blocked ? '<span class="opro-bad">✗ ' . esc_html__( 'bloqueado', 'optimizador-pro' ) . '</span>' : '<span class="opro-good">✓ ' . esc_html__( 'permitido', 'optimizador-pro' ) . '</span>' ) ) . '</td><td>' . $t . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Armado con valores escapados.
 		}
 		echo '</tbody></table>';
 		/* translators: %s: time ago */

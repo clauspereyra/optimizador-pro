@@ -866,6 +866,7 @@ class OPRO_Pilot {
 		$keys = array();
 		$why  = array(
 			'img_dimensions' => __( 'Agrega ancho y alto a las imágenes que no los tienen: la página deja de "saltar" mientras carga (mejora CLS en PageSpeed).', 'optimizador-pro' ),
+			'lcp_auto'       => __( 'Aprende cuál es la imagen grande de arriba de cada página y la carga primero. Es lo que más mejora el LCP, la medida de velocidad que más pesa en PageSpeed.', 'optimizador-pro' ),
 			'link_phones'    => __( 'Convierte los teléfonos escritos como texto en enlaces para llamar con un toque desde el celular.', 'optimizador-pro' ),
 			'hide_contacts'  => __( 'Cifra en el código los correos y los enlaces de teléfono y WhatsApp: las personas los ven igual, pero los bots que buscan direcciones para mandar spam ya no los encuentran.', 'optimizador-pro' ),
 		);
@@ -927,7 +928,7 @@ class OPRO_Pilot {
 	 */
 	private static function toggle_risk( $k ) {
 		// Las que tocan cómo carga el JavaScript/CSS o cambian funciones visibles pueden afectar sliders, menús o integraciones.
-		$medium = array( 'defer_js', 'delay_third', 'async_css', 'unused_icons', 'local_gfonts', 'lcp_preload', 'disable_comments', 'disable_xmlrpc', 'seo_meta', 'schema', 'gtm', 'forms_where_used', 'heartbeat', 'disable_embeds', 'robots_txt' );
+		$medium = array( 'defer_js', 'delay_third', 'async_css', 'unused_icons', 'local_gfonts', 'lcp_preload', 'disable_comments', 'disable_xmlrpc', 'seo_meta', 'schema', 'gtm', 'forms_where_used', 'heartbeat', 'disable_embeds', 'robots_txt', 'ai_no_train' );
 		return in_array( $k, $medium, true ) ? 'medio' : 'bajo';
 	}
 

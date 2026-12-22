@@ -2007,6 +2007,10 @@ class OPRO_Admin {
 				$r = array( 'changed' => array( __( 'Registro borrado.', 'optimizador-pro' ) ) );
 				break;
 			default:
+				if ( 0 === strpos( $op, 'avif_' ) ) {
+					$r = self::op_avif( $op );
+					break;
+				}
 				$r = OPRO_Admin_Protect::op( $op, $id );
 				if ( null === $r ) {
 					$r = OPRO_Admin_Measure::op( $op, $id );
@@ -2038,6 +2042,35 @@ class OPRO_Admin {
 			set_transient( 'opro_postcheck_' . get_current_user_id(), 1, 10 * MINUTE_IN_SECONDS );
 		}
 		wp_send_json_success( $r );
+	}
+
+	/**
+	 * Acciones de AVIF (v2.11).
+	 *
+	 * @param string $op Acción.
+	 * @return array|WP_Error
+	 */
+	private static function op_avif( $op ) {
+		if ( ! current_user_can( 'upload_files' ) ) {
+			return new WP_Error( 'opro', __( 'Sin permisos.', 'optimizador-pro' ) );
+		}
+		switch ( $op ) {
+			case 'avif_start':
+				return OPRO_AVIF::start();
+			case 'avif_step':
+				return OPRO_AVIF::step();
+			case 'avif_purge':
+				return OPRO_AVIF::purge_start();
+			case 'avif_purge_step':
+				return OPRO_AVIF::purge_step();
+			case 'avif_on':
+				$r = OPRO_AVIF::enable();
+				return is_wp_error( $r ) ? $r : array( 'changed' => array( __( 'AVIF activo, con WebP de respaldo.', 'optimizador-pro' ) ) );
+			case 'avif_off':
+				OPRO_AVIF::disable();
+				return array( 'changed' => array( __( 'AVIF en pausa: se usan las WebP.', 'optimizador-pro' ) ) );
+		}
+		return new WP_Error( 'opro', __( 'Acción desconocida.', 'optimizador-pro' ) );
 	}
 
 	/**
@@ -2567,6 +2600,39 @@ class OPRO_Admin {
 			echo '<div id="opro-progress" class="opro-progress" role="status" aria-live="polite" hidden><span class="spinner is-active"></span><span class="opro-progress-text"></span></div>';
 		}
 		echo '</div>';
+		self::render_avif();
+	}
+
+	/**
+	 * Bloque "AVIF" (v2.11).
+	 */
+	private static function render_avif() {
+		$s = OPRO_AVIF::state();
+		echo '<div class="opro-webp" id="opro-avif"><h3>' . esc_html__( 'Sumar AVIF (más liviana que WebP)', 'optimizador-pro' ) . '</h3>';
+		echo '<p class="opro-muted">' . esc_html__( 'Crea además una copia AVIF de cada imagen cuando pesa menos que la WebP. El servidor le da a cada navegador la mejor que entienda: AVIF, si no WebP, si no la original. Convertir tarda bastante más que en WebP: dejá la pestaña abierta o seguí otro día, retoma donde quedó.', 'optimizador-pro' ) . '</p>';
+		$no = OPRO_AVIF::why_not();
+		if ( '' !== $no && ! $s['on'] ) {
+			echo '<p class="opro-warning">' . esc_html( $no ) . '</p></div>';
+			return;
+		}
+		if ( $s['done'] ) {
+			$pct = $s['base'] ? round( 100 - $s['avif'] * 100 / $s['base'] ) : 0;
+			/* translators: 1: done, 2: total, 3: files, 4: percent */
+			echo '<p>' . esc_html( sprintf( __( '%1$d de %2$d imágenes revisadas · %3$d archivos en AVIF · %4$d%% menos que en WebP', 'optimizador-pro' ), min( $s['done'], $s['total'] ), $s['total'], $s['files'], $pct ) ) . '</p>';
+		}
+		if ( $s['on'] ) {
+			echo '<p class="opro-good">✓ ' . esc_html__( 'Activo: el servidor entrega AVIF a los navegadores que la aceptan.', 'optimizador-pro' ) . '</p>';
+		}
+		echo '<p class="opro-actions"><button type="button" class="button' . ( $s['on'] ? '' : ' button-primary' ) . ' opro-loop" data-start="avif_start" data-op="avif_step">' . esc_html( $s['finished'] ? __( 'Volver a revisar la biblioteca', 'optimizador-pro' ) : ( $s['done'] ? __( 'Continuar la conversión', 'optimizador-pro' ) : __( 'Crear las AVIF', 'optimizador-pro' ) ) ) . '</button> ';
+		if ( $s['on'] ) {
+			echo '<button type="button" class="button opro-as-op" data-op="avif_off">' . esc_html__( 'Pausar (usar WebP)', 'optimizador-pro' ) . '</button> ';
+		} elseif ( $s['finished'] && $s['files'] ) {
+			echo '<button type="button" class="button button-primary opro-as-op" data-op="avif_on">' . esc_html__( 'Usar las AVIF', 'optimizador-pro' ) . '</button> ';
+		}
+		if ( $s['files'] ) {
+			echo '<button type="button" class="button-link opro-danger-text opro-loop" data-start="avif_purge" data-op="avif_purge_step" data-confirm="' . esc_attr__( '¿Borrar todas las copias AVIF? Las originales y las WebP quedan.', 'optimizador-pro' ) . '">' . esc_html__( 'Borrar las AVIF', 'optimizador-pro' ) . '</button>';
+		}
+		echo '</p></div>';
 	}
 
 	/**
@@ -4462,6 +4528,15 @@ class OPRO_Admin {
 						<?php esc_html_e( 'Sugerida por la auditoría:', 'optimizador-pro' ); ?>
 						<code><?php echo esc_html( $report['lcp_guess'] ); ?></code>
 						<button type="button" class="button-link opro-use-guess" data-target="lcp_home_url" data-value="<?php echo esc_attr( $report['lcp_guess'] ); ?>"><?php esc_html_e( 'Usar esta', 'optimizador-pro' ); ?></button>
+					</p>
+				<?php endif; ?>
+				<?php if ( OPRO_Settings::on( 'lcp_auto' ) ) : ?>
+					<p class="opro-muted">
+						<?php
+						list( $lcp_n, $lcp_i ) = OPRO_LCP::stats();
+						/* translators: 1: pages, 2: pages with image */
+						echo esc_html( sprintf( __( 'Imagen principal automática activa: %1$d páginas aprendidas, %2$d con una imagen para cargar primero (en las demás lo principal es un texto). Lo que pongas acá a mano tiene prioridad.', 'optimizador-pro' ), $lcp_n, $lcp_i ) );
+						?>
 					</p>
 				<?php endif; ?>
 				<label class="opro-inline"><input type="checkbox" name="lcp_featured" value="1" <?php checked( $all['lcp_featured'] ); ?> /> <?php esc_html_e( 'En entradas del blog, precargar la imagen destacada si no se indicó otra (no se aplica a páginas hechas con Elementor)', 'optimizador-pro' ); ?></label>

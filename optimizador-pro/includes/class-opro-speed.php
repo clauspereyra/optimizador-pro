@@ -22,7 +22,7 @@ class OPRO_Speed {
 		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
 			return;
 		}
-		if ( OPRO_Settings::on( 'delay_third' ) || OPRO_Settings::on( 'local_gfonts' ) || OPRO_Settings::on( 'unused_icons' ) || OPRO_Settings::on( 'lazy_iframes' ) || OPRO_Settings::on( 'async_css' ) || OPRO_WebP::html_mode() || OPRO_Settings::on( 'img_dimensions' ) || OPRO_Settings::on( 'link_phones' ) || OPRO_Settings::on( 'hide_contacts' ) || OPRO_Settings::on( 'hide_placeholders' ) ) {
+		if ( OPRO_Settings::on( 'delay_third' ) || OPRO_Settings::on( 'local_gfonts' ) || OPRO_Settings::on( 'unused_icons' ) || OPRO_Settings::on( 'lazy_iframes' ) || OPRO_Settings::on( 'async_css' ) || ( get_option( 'opro_webp' ) && OPRO_WebP::html_mode() ) || OPRO_Settings::on( 'img_dimensions' ) || OPRO_Settings::on( 'link_phones' ) || OPRO_Settings::on( 'hide_contacts' ) || OPRO_Settings::on( 'hide_placeholders' ) || OPRO_Settings::on( 'lcp_auto' ) ) {
 			// Tarde, para que el buffer quede "adentro" del de los plugins de caché y el resultado se guarde en caché.
 			add_action( 'template_redirect', array( __CLASS__, 'start_buffer' ), 9999 );
 		}
@@ -152,8 +152,11 @@ class OPRO_Speed {
 			if ( OPRO_Settings::on( 'img_dimensions' ) ) {
 				$html = self::step( 'img_dimensions', $html, array( __CLASS__, 'img_dimensions' ) );
 			}
-			if ( OPRO_WebP::html_mode() ) {
+			if ( get_option( 'opro_webp' ) && OPRO_WebP::html_mode() ) {
 				$html = self::step( 'webp', $html, array( 'OPRO_WebP', 'rewrite' ) );
+			}
+			if ( OPRO_Settings::on( 'lcp_auto' ) ) {
+				$html = self::step( 'lcp_auto', $html, array( 'OPRO_LCP', 'apply' ) ); // v2.11: después de WebP y de las medidas.
 			}
 			if ( OPRO_Settings::on( 'link_phones' ) ) {
 				$html = self::step( 'link_phones', $html, array( __CLASS__, 'link_phones' ) );

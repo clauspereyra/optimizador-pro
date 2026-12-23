@@ -11,6 +11,7 @@ add_action('wp_footer',function(){ wp_enqueue_script('da-tarde',plugins_url('tar
 P
 echo 'a{}' > "$PL/demo-assets/a.css"; for f in dep b tarde; do echo '1;' > "$PL/demo-assets/$f.js"; done
 w plugin activate demo-assets >/dev/null
+w eval 'OPRO_Settings::set_toggle("rum",false);'
 echo "Visitantes reales"
 ok "apagado no agrega nada" "$(curl -s $B/ | grep -c 'id="opro-rum"')" 0
 w eval 'wp_set_current_user(1); OPRO_Settings::set_toggle("rum",true); delete_option("opro_rum");'

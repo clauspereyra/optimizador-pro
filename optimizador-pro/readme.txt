@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.12.0
+Stable tag: 2.13.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,16 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.13.0 =
+* Nuevo: "Actualizar con red de seguridad" en Protección. Copia la base, guarda la versión anterior, actualiza de a uno y revisa la portada, el ingreso, la tienda, las últimas páginas y el panel. Si algo dejó de andar, repone la versión anterior sola, aunque el proceso se corte en el medio. Se puede volver a mano durante 14 días y se puede dejar automático de madrugada (viene apagado).
+* Nuevo: comparación de plugins y temas con los originales de WordPress.org una vez por semana, con el Vigilante semanal encendido. Avisa por correo si hay algo distinto y repone el original con un clic. Antes era manual y no miraba los temas.
+* Nuevo: aviso si alguien del equipo usa una contraseña filtrada en otros sitios, y dos pasos obligatorios para administradores con una semana de plazo. Vienen apagados.
+* Seguridad: el firewall también revisa cookies y encabezados. En IPv6 bloquea la red entera y no una sola dirección.
+* Seguridad: una cuenta con dos pasos ya no puede ingresar solo con la contraseña por la API (REST, JWT o GraphQL). Las contraseñas de aplicación siguen funcionando.
+* Seguridad: la regla de uploads cubre archivos como foto.php.jpg; /author/nombre/ da 404 si ese usuario no publicó nada; el escáner revisa el propio plugin contra su firma y la carpeta privada.
+* Cambio: HSTS empieza en 5 minutos y llega a un año en 30 días. Los sitios que ya lo tenían siguen igual.
+* Corregido: Vigilancia mostraba apagada la protección del ingreso en sitios donde estaba encendida por defecto.
 
 = 2.12.0 =
 * Nuevo: "Copias fuera del servidor" en Protección. Cada copia sale cifrada (AES-256) a un repositorio privado de GitHub o a un almacenamiento S3 (Backblaze B2, Cloudflare R2, Amazon): la base todos los días y el sitio completo una vez por semana. Se guardan las últimas y una completa de cada uno de los últimos 3 meses. Viene apagado.

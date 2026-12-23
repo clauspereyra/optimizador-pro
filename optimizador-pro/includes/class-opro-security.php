@@ -772,7 +772,7 @@ class OPRO_Security {
 					continue;
 				}
 				$md5s = isset( $sums['md5'] ) ? (array) $sums['md5'] : array();
-				if ( $md5s && ! in_array( md5_file( $path ), $md5s, true ) ) {
+				if ( $md5s && ! OPRO_Integrity::soft( $rel ) && ! in_array( md5_file( $path ), $md5s, true ) ) {
 					$result['modified'][] = self::file_info( $path );
 				}
 			}
@@ -781,7 +781,8 @@ class OPRO_Security {
 				function ( $p, $name ) {
 					return (bool) preg_match( '/\.(php\d?|phtml|phar|inc)$/i', $name );
 				},
-				20000
+				20000,
+				true // v2.13: sin saltear las carpetas de caché que haya dentro del plugin.
 			);
 			foreach ( $code as $f ) {
 				$rel = substr( $f, strlen( $dir ) );
@@ -789,11 +790,7 @@ class OPRO_Security {
 					$result['unknown'][] = self::file_info( $f );
 				}
 			}
-			if ( $result['modified'] || $result['unknown'] ) {
-				$result['status'] = 'changed';
-			}
-			$result['modified'] = array_slice( $result['modified'], 0, 50 );
-			$result['unknown']  = array_slice( $result['unknown'], 0, 50 );
+			$result = OPRO_Integrity::accept( $result ); // v2.13: sin lo que el dueño ya marcó como propio.
 		}
 		$all          = self::get( 'integrity-plugins', array() );
 		$all          = is_array( $all ) ? $all : array();
@@ -897,7 +894,7 @@ class OPRO_Security {
 				break;
 			}
 		}
-		// Este archivo contiene las firmas como texto: es lo único que se excluye.
+		// Este archivo contiene las firmas como texto: es lo único que se excluye (se revisa aparte contra su firma).
 		$files = array_values(
 			array_filter(
 				$files,
@@ -970,6 +967,12 @@ class OPRO_Security {
 		$results['done'] = $i;
 		if ( $i >= $total ) {
 			$results['finished'] = true;
+			// v2.13: lo que las firmas no pueden mirar (el propio plugin y la carpeta privada).
+			foreach ( OPRO_Integrity::blind_spots() as $b ) {
+				if ( ! isset( $ignored[ $b['path'] ] ) || $ignored[ $b['path'] ] !== $b['md5'] ) {
+					$results['findings'][] = $b;
+				}
+			}
 			$rank                = array( 'critico' => 0, 'alto' => 1, 'medio' => 2, 'bajo' => 3 );
 			usort(
 				$results['findings'],

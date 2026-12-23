@@ -224,6 +224,17 @@ class OPRO_Optimizations {
 			wp_safe_redirect( home_url( '/' ), 302 );
 			exit;
 		}
+		// v2.13: /author/nombre/ responde 200 si el usuario existe aunque no haya publicado nada: sirve para adivinar
+		// nombres de ingreso. Los autores con entradas publicadas siguen teniendo su página.
+		if ( is_author() ) {
+			$id = (int) get_queried_object_id();
+			if ( ! have_posts() && ( ! $id || ! count_user_posts( $id, get_post_types( array( 'public' => true ) ), true ) ) ) {
+				global $wp_query;
+				$wp_query->set_404();
+				status_header( 404 );
+				nocache_headers();
+			}
+		}
 	}
 
 	/**

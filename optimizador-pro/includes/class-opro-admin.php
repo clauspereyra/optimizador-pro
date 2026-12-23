@@ -787,11 +787,11 @@ class OPRO_Admin {
 				$r = OPRO_Security::check_core();
 				break;
 			case 'sec_plugins_list':
-				$r = array( 'plugins' => OPRO_Security::plugin_list() );
+				$r = array( 'plugins' => array_merge( OPRO_Security::plugin_list(), OPRO_Integrity::themes() ) ); // v2.13: también los temas.
 				OPRO_Security::put( 'integrity-plugins', array() );
 				break;
 			case 'sec_plugin':
-				$r = OPRO_Security::check_plugin( $arg );
+				$r = OPRO_Integrity::check( $arg );
 				break;
 			case 'sec_plugins_done':
 				OPRO_Security::finish_plugins();
@@ -3007,6 +3007,17 @@ class OPRO_Admin {
 					<p class="opro-muted" style="margin:0 0 0 24px"><?php echo $ts_ok ? esc_html__( 'Usa las claves cargadas en Antispam. Probá el ingreso en una ventana de incógnito antes de cerrar la sesión.', 'optimizador-pro' ) : esc_html__( 'Primero cargá las claves de Turnstile en Protección → Antispam.', 'optimizador-pro' ); ?></p>
 					<label class="opro-inline"><input type="checkbox" name="generic" value="1" <?php checked( $c['generic'] ); ?> /> <?php esc_html_e( 'Mensaje de error genérico (no revela si el usuario existe)', 'optimizador-pro' ); ?></label>
 					<label class="opro-inline"><input type="checkbox" name="alert" value="1" <?php checked( $c['alert'] ); ?> /> <?php esc_html_e( 'Avisar por email cuando un administrador ingresa desde una IP nueva', 'optimizador-pro' ); ?></label>
+					<label class="opro-inline"><input type="checkbox" name="pwned" value="1" <?php checked( $c['pwned'] ); ?> /> <?php esc_html_e( 'Avisar si la contraseña de alguien del equipo está en filtraciones conocidas, y no aceptar una filtrada al cambiarla', 'optimizador-pro' ); ?></label>
+					<p class="opro-muted" style="margin:0 0 0 24px"><?php esc_html_e( 'Consulta el servicio Pwned Passwords. Salen solo 5 caracteres de una huella: nunca la contraseña, la huella completa ni el usuario. No impide ingresar.', 'optimizador-pro' ); ?></p>
+					<label class="opro-inline"><input type="checkbox" name="force_2fa" value="1" <?php checked( $c['force_2fa'] ); ?> <?php disabled( ! empty( $off['2fa'] ) ); ?> /> <?php esc_html_e( 'Exigir verificación en dos pasos a todos los administradores', 'optimizador-pro' ); ?></label>
+					<p class="opro-muted" style="margin:0 0 0 24px"><?php esc_html_e( 'Cada uno tiene 7 días para activarla. Después, el panel lo lleva a su perfil hasta que lo haga.', 'optimizador-pro' ); ?></p>
+					<?php
+					$adm = array();
+					foreach ( OPRO_Accounts::admins() as $a ) {
+						$adm[] = $a[0] . ': ' . ( $a[1] ? __( 'con dos pasos', 'optimizador-pro' ) : __( 'SIN dos pasos', 'optimizador-pro' ) ) . ( $a[2] ? ' · ' . __( 'contraseña filtrada', 'optimizador-pro' ) : '' );
+					}
+					?>
+					<p style="margin:0 0 0 24px"><strong><?php esc_html_e( 'Administradores', 'optimizador-pro' ); ?>:</strong> <?php echo esc_html( implode( ' — ', $adm ) ); ?></p>
 					<label><?php esc_html_e( 'Cómo detectar la IP del visitante', 'optimizador-pro' ); ?>
 						<select name="ip_header">
 							<option value="REMOTE_ADDR" <?php selected( $c['ip_header'], 'REMOTE_ADDR' ); ?>><?php esc_html_e( 'Conexión directa (recomendado)', 'optimizador-pro' ); ?></option>
@@ -4076,7 +4087,7 @@ class OPRO_Admin {
 			self::render_core_reinstall( is_array( $core ) ? $core : null );
 			$plugins = OPRO_Security::get( 'integrity-plugins', array() );
 			if ( $plugins ) {
-				echo '<h3>' . esc_html__( 'Plugins', 'optimizador-pro' ) . '</h3><table class="opro-suggest"><thead><tr><th>' . esc_html__( 'Plugin', 'optimizador-pro' ) . '</th><th>' . esc_html__( 'Resultado', 'optimizador-pro' ) . '</th></tr></thead><tbody>';
+				echo '<h3>' . esc_html__( 'Plugins y temas', 'optimizador-pro' ) . '</h3><p class="opro-muted">' . esc_html__( 'Con el Vigilante semanal encendido se comparan solos una vez por semana y llega un correo si aparece algo distinto.', 'optimizador-pro' ) . '</p><table class="opro-suggest"><thead><tr><th>' . esc_html__( 'Componente', 'optimizador-pro' ) . '</th><th>' . esc_html__( 'Resultado', 'optimizador-pro' ) . '</th></tr></thead><tbody>';
 				foreach ( $plugins as $pl ) {
 					$txt = array(
 						'ok'           => '<span class="opro-good">✓ ' . esc_html__( 'Igual al original', 'optimizador-pro' ) . '</span>',
@@ -4090,7 +4101,7 @@ class OPRO_Admin {
 						foreach ( array_slice( array_merge( $pl['modified'], $pl['unknown'] ), 0, 8 ) as $f ) {
 							echo '<code>' . esc_html( $f['path'] ) . '</code> <span class="opro-muted">' . esc_html( self::dt( $f['mtime'] ) ) . '</span><br>';
 						}
-						echo '<span class="opro-muted">' . esc_html__( 'Solución: borrá el plugin y volvé a instalarlo desde Plugins → Añadir nuevo.', 'optimizador-pro' ) . '</span>';
+						echo '<button type="button" class="button button-small button-primary opro-as-op" data-op="it_fix" data-id="' . esc_attr( $pl['slug'] ) . '" data-confirm="' . esc_attr__( 'Se reemplaza por el original de la misma versión. Se pierden los cambios hechos a mano en esos archivos (la versión de ahora se guarda 14 días). Si el sitio se rompe, vuelve atrás solo. ¿Continuar?', 'optimizador-pro' ) . '">' . esc_html__( 'Reponer el original', 'optimizador-pro' ) . '</button> <button type="button" class="button-link opro-as-op" data-op="it_ok" data-id="' . esc_attr( $pl['slug'] ) . '" data-confirm="' . esc_attr__( '¿Reconocés estos cambios? No se vuelve a avisar mientras esos archivos sigan iguales.', 'optimizador-pro' ) . '">' . esc_html__( 'Los cambios son nuestros', 'optimizador-pro' ) . '</button>';
 					}
 					echo '</td></tr>';
 				}

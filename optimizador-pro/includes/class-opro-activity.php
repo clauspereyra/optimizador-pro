@@ -53,6 +53,7 @@ class OPRO_Activity {
 			'plugin_off'   => array( __( 'Plugin desactivado', 'optimizador-pro' ), 'info' ),
 			'plugin_del'   => array( __( 'Plugin borrado', 'optimizador-pro' ), 'warn' ),
 			'theme'        => array( __( 'Tema cambiado', 'optimizador-pro' ), 'info' ),
+			'pwned'        => array( __( 'Contraseña filtrada', 'optimizador-pro' ), 'warn' ),
 			'blocked'      => array( __( 'Pedido bloqueado', 'optimizador-pro' ), 'warn' ),
 		);
 	}
@@ -124,6 +125,27 @@ class OPRO_Activity {
 			$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? filter_var( wp_unslash( $_SERVER['REMOTE_ADDR'] ), FILTER_VALIDATE_IP ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		}
 		return $ip ? (string) $ip : '0.0.0.0';
+	}
+
+	/**
+	 * Red de una IP, para contar y bloquear (v2.13). En IPv6 cada conexión hogareña o servidor recibe una red /64
+	 * entera: bloquear una sola dirección no sirve, porque el atacante cambia a otra. En IPv4 es la misma IP.
+	 *
+	 * @param string $ip IP.
+	 * @return string IP, o la dirección base de su /64.
+	 */
+	public static function net( $ip ) {
+		if ( false === strpos( (string) $ip, ':' ) ) {
+			return (string) $ip;
+		}
+		$b = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( false === $b || 16 !== strlen( $b ) || '::1' === $ip ) {
+			return (string) $ip;
+		}
+		if ( str_repeat( "\0", 10 ) . "\xff\xff" === substr( $b, 0, 12 ) ) {
+			return (string) inet_ntop( substr( $b, 12 ) ); // IPv4 escrita como IPv6.
+		}
+		return (string) inet_ntop( substr( $b, 0, 8 ) . str_repeat( "\0", 8 ) );
 	}
 
 	/**

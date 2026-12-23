@@ -56,7 +56,7 @@ class OPRO_Hardening {
 				'label' => __( 'Bloquear la ejecución de PHP en uploads', 'optimizador-pro' ),
 				'desc'  => __( 'Aunque alguien logre subir un archivo .php a uploads, no se va a poder ejecutar. Es la medida más importante contra reinfecciones.', 'optimizador-pro' ),
 				'file'  => 'uploads',
-				'lines' => $wrap( '<FilesMatch "\.(?i:php[0-9]?|phtml|phar|pht|phps)$">', '</FilesMatch>' ),
+				'lines' => $wrap( '<FilesMatch "\.(?i:php[0-9]?|phtml|phar|pht|phps)(?:\.|$)">', '</FilesMatch>' ),
 				'probe' => '/^[ \t]*<Files(?:Match)?\s[^\n]*php[^\n]*>[ \t]*\r?\n(?:[^\n]*\n){0,4}?[^\n#]*(deny from all|denied)/im',
 			),
 			'wpincludes_php' => array(
@@ -263,6 +263,30 @@ class OPRO_Hardening {
 		}
 		OPRO_Cache::purge_all();
 		return true;
+	}
+
+	/**
+	 * Reescribe una medida que ya está puesta con sus reglas de ahora (v2.13). Si el sitio deja de responder, la deja como estaba.
+	 *
+	 * @param string $key Medida.
+	 * @return bool
+	 */
+	public static function rewrite( $key ) {
+		$m    = self::measures()[ $key ];
+		$file = self::file_for( $m['file'] );
+		$old  = is_file( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( false === strpos( $old, '# BEGIN ' . self::marker( $key ) ) || ! wp_is_writable( $file ) || true !== self::site_ok( array(), true ) ) {
+			return false;
+		}
+		if ( ! function_exists( 'insert_with_markers' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/misc.php';
+		}
+		$ok = insert_with_markers( $file, self::marker( $key ), $m['lines'] );
+		if ( $ok && true !== self::site_ok() ) {
+			file_put_contents( $file, $old ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			return false;
+		}
+		return $ok;
 	}
 
 	/**

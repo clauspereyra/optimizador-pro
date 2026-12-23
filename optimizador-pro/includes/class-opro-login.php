@@ -65,6 +65,10 @@ class OPRO_Login {
 		} else {
 			add_action( 'wp_login', array( __CLASS__, 'after_login' ), 20, 2 );
 		}
+		// v2.13: contraseñas filtradas y dos pasos obligatorios.
+		if ( $c['pwned'] || $c['force_2fa'] ) {
+			OPRO_Accounts::init( $c, $off );
+		}
 		if ( '' !== $c['slug'] && empty( $off['slug'] ) ) {
 			self::slug_init( $c['slug'] );
 		}
@@ -95,6 +99,9 @@ class OPRO_Login {
 				'per_user'  => true,  // v2.5: también por usuario (ataques desde muchas IP).
 				'bad_users' => true,  // v2.5: bloqueo inmediato a quien prueba "admin", "test", etc. si no existen.
 				'turnstile' => false, // v2.5: verificación de Cloudflare en el login.
+				'pwned'     => false, // v2.13: avisar si la contraseña está en filtraciones conocidas.
+				'force_2fa' => false, // v2.13: dos pasos obligatorios para administradores.
+				'force_since' => 0,
 			),
 			is_array( $c ) ? $c : array()
 		);
@@ -146,6 +153,11 @@ class OPRO_Login {
 		$c['bad_users'] = ! empty( $in['bad_users'] );
 		$c['turnstile'] = ! empty( $in['turnstile'] );
 		$c['alert']     = ! empty( $in['alert'] );
+		$c['pwned']     = ! empty( $in['pwned'] );
+		if ( ! empty( $in['force_2fa'] ) && ! $c['force_2fa'] ) {
+			$c['force_since'] = time();
+		}
+		$c['force_2fa'] = ! empty( $in['force_2fa'] );
 		$c['ip_header'] = ( isset( $in['ip_header'] ) && in_array( $in['ip_header'], array( 'REMOTE_ADDR', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP' ), true ) ) ? $in['ip_header'] : 'REMOTE_ADDR';
 		$slug           = isset( $in['slug'] ) ? sanitize_title( $in['slug'] ) : '';
 		$msg            = '';
@@ -198,7 +210,7 @@ class OPRO_Login {
 	 * @return array
 	 */
 	private static function state( $ip ) {
-		$s = get_transient( 'opro_lf_' . md5( $ip ) );
+		$s = get_transient( 'opro_lf_' . md5( OPRO_Activity::net( $ip ) ) );
 		return is_array( $s ) ? $s : array(
 			'n'        => 0,
 			'first'    => 0,
@@ -267,7 +279,7 @@ class OPRO_Login {
 			return false;
 		}
 		$known = get_user_meta( $u->ID, '_opro_known_ips', true );
-		return is_array( $known ) && in_array( $ip, $known, true );
+		return is_array( $known ) && in_array( OPRO_Activity::net( $ip ), array_map( array( 'OPRO_Activity', 'net' ), $known ), true );
 	}
 
 	/**
@@ -339,7 +351,7 @@ class OPRO_Login {
 				);
 			}
 			$u['n']++;
-			$u['ips'][ md5( $ip ) ] = 1;
+			$u['ips'][ md5( OPRO_Activity::net( $ip ) ) ] = 1;
 			if ( $u['n'] >= 3 * (int) $c['max'] && count( $u['ips'] ) >= 3 && $u['until'] < $now ) {
 				$u['until'] = $now + (int) $c['lockout'] * MINUTE_IN_SECONDS;
 				$u['n']     = 0;
@@ -359,7 +371,7 @@ class OPRO_Login {
 			$s['first'] = $now;
 			$locked        = get_option( self::LOCKED, array() );
 			$locked        = is_array( $locked ) ? $locked : array();
-			$locked[ $ip ] = array(
+			$locked[ OPRO_Activity::net( $ip ) ] = array(
 				'until' => $s['until'],
 				'user'  => substr( sanitize_user( $username ), 0, 60 ),
 			);
@@ -372,7 +384,7 @@ class OPRO_Login {
 			/* translators: %d: minutes */
 			OPRO_Activity::log( 'lockout', sprintf( __( 'Bloqueada por %d minutos', 'optimizador-pro' ), $minutes ), $username );
 		}
-		set_transient( 'opro_lf_' . md5( $ip ), $s, DAY_IN_SECONDS );
+		set_transient( 'opro_lf_' . md5( OPRO_Activity::net( $ip ) ), $s, DAY_IN_SECONDS );
 	}
 
 	/**
@@ -381,7 +393,7 @@ class OPRO_Login {
 	 * @param string $ip IP.
 	 */
 	public static function unlock( $ip ) {
-		delete_transient( 'opro_lf_' . md5( $ip ) );
+		delete_transient( 'opro_lf_' . md5( OPRO_Activity::net( $ip ) ) );
 		$locked = get_option( self::LOCKED, array() );
 		if ( is_array( $locked ) && isset( $locked[ $ip ] ) ) {
 			unset( $locked[ $ip ] );
@@ -483,14 +495,16 @@ class OPRO_Login {
 	 */
 	public static function after_login( $login, $user ) {
 		$ip = OPRO_Activity::ip();
-		delete_transient( 'opro_lf_' . md5( $ip ) );
+		delete_transient( 'opro_lf_' . md5( OPRO_Activity::net( $ip ) ) );
 		OPRO_Activity::log( 'login', '', $login );
 		if ( ! $user instanceof WP_User || ! user_can( $user, 'manage_options' ) ) {
 			return;
 		}
 		$known = get_user_meta( $user->ID, '_opro_known_ips', true );
 		$known = is_array( $known ) ? $known : array();
-		if ( ! in_array( $ip, $known, true ) ) {
+		$known = array_map( array( 'OPRO_Activity', 'net' ), $known );
+		$net   = OPRO_Activity::net( $ip ); // v2.13: con IPv6 la dirección cambia todos los días dentro de la misma red.
+		if ( ! in_array( $net, $known, true ) ) {
 			if ( $known ) {
 				OPRO_Activity::log( 'new_ip', $ip, $login );
 				if ( self::config()['alert'] ) {
@@ -502,7 +516,7 @@ class OPRO_Login {
 					wp_mail( array_unique( array( get_option( 'admin_email' ), $user->user_email ) ), $subject, $body );
 				}
 			}
-			array_unshift( $known, $ip );
+			array_unshift( $known, $net );
 			update_user_meta( $user->ID, '_opro_known_ips', array_slice( array_unique( $known ), 0, 15 ) );
 		}
 	}
@@ -740,6 +754,9 @@ class OPRO_Login {
 		if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) {
 			return new WP_Error( 'opro_2fa_xmlrpc', __( 'Esta cuenta usa verificación en dos pasos: el ingreso por XML-RPC no está permitido. Usá una contraseña de aplicación.', 'optimizador-pro' ) );
 		}
+		if ( self::is_api() ) {
+			return new WP_Error( 'opro_2fa_api', __( 'Esta cuenta usa verificación en dos pasos: el ingreso por API con la contraseña no está permitido. Usá una contraseña de aplicación.', 'optimizador-pro' ), array( 'status' => 403 ) );
+		}
 		add_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
 		add_action(
 			'set_logged_in_cookie',
@@ -750,6 +767,21 @@ class OPRO_Login {
 			6
 		);
 		return $user;
+	}
+
+	/**
+	 * ¿El ingreso llega por una API (REST, JWT o GraphQL)? (v2.13) Ahí no hay pantalla para pedir el código:
+	 * antes, con la contraseña alcanzaba para obtener una llave sin el segundo paso.
+	 *
+	 * @return bool
+	 */
+	private static function is_api() {
+		if ( ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'GRAPHQL_REQUEST' ) && GRAPHQL_REQUEST ) || ( defined( 'GRAPHQL_HTTP_REQUEST' ) && GRAPHQL_HTTP_REQUEST ) ) {
+			return true;
+		}
+		$path = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_parse_url( (string) wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Solo se mira si existe.
+		return isset( $_GET['rest_route'] ) || false !== strpos( trailingslashit( $path ), '/' . rest_get_url_prefix() . '/' );
 	}
 
 	/**
@@ -823,7 +855,7 @@ class OPRO_Login {
 		$token = isset( $_REQUEST['t'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', (string) wp_unslash( $_REQUEST['t'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$key   = 'opro_2fa_' . hash( 'sha256', $token );
 		$data  = $token ? get_transient( $key ) : false;
-		if ( ! is_array( $data ) || $data['ip'] !== OPRO_Activity::ip() ) {
+		if ( ! is_array( $data ) || OPRO_Activity::net( $data['ip'] ) !== OPRO_Activity::net( OPRO_Activity::ip() ) ) {
 			wp_safe_redirect( add_query_arg( 'opro2fa', 'expired', wp_login_url() ) );
 			exit;
 		}

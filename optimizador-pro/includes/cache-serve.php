@@ -122,8 +122,19 @@ if ( ! function_exists( 'opro_cache_serve' ) ) {
 					}
 				}
 				foreach ( $cands as $ip ) {
-					if ( '' !== $ip && isset( $bans[ $ip ] ) && (int) $bans[ $ip ] > time() ) {
+					if ( '' === $ip ) {
+						continue;
+					}
+					if ( isset( $bans[ $ip ] ) && (int) $bans[ $ip ] > time() ) {
 						return;
+					}
+					// v2.13: en IPv6 se bloquea la red /64.
+					$bin = false !== strpos( $ip, ':' ) ? @inet_pton( $ip ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+					if ( false !== $bin && 16 === strlen( $bin ) ) {
+						$net = (string) inet_ntop( substr( $bin, 0, 8 ) . str_repeat( "\0", 8 ) );
+						if ( isset( $bans[ $net ] ) && (int) $bans[ $net ] > time() ) {
+							return;
+						}
 					}
 				}
 			}

@@ -81,6 +81,8 @@ jobs:
         run: bash pruebas/instalar.sh
       - name: Ingreso, firewall, caché y SEO
         run: bash pruebas/regresion.sh
+      - name: Actualizaciones con red, cuentas e integridad
+        run: bash pruebas/red.sh
       - name: Compra en WooCommerce
         if: matrix.woo == '1'
         run: bash pruebas/compra.sh

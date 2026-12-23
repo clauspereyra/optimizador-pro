@@ -387,6 +387,25 @@ class OPRO_Updater {
 	}
 
 	/**
+	 * ¿La lista de archivos tiene la firma oficial? (v2.13: también lo usa el escáner)
+	 *
+	 * @param string $json Contenido de firma.json.
+	 * @param string $sig  Contenido de firma.sig.
+	 * @return bool
+	 */
+	public static function signed( $json, $sig ) {
+		$s = base64_decode( trim( $sig ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		if ( '' === $json || false === $s || ! function_exists( 'sodium_crypto_sign_verify_detached' ) || SODIUM_CRYPTO_SIGN_BYTES !== strlen( $s ) ) {
+			return false;
+		}
+		try {
+			return sodium_crypto_sign_verify_detached( $s, $json, base64_decode( self::PUBKEY, true ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
 	 * Revisa la firma de una versión descomprimida (v2.9.1).
 	 * Tiene que estar firma.json firmado con la clave oficial, y cada archivo tiene que coincidir con su SHA-256,
 	 * sin archivos de más ni de menos.

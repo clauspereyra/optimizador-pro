@@ -493,9 +493,49 @@ class OPRO_Firewall {
 			}
 		}
 		$rules = self::rules();
+		$hit   = self::inspect_quiet( $rules );
+		if ( $hit ) {
+			return $hit;
+		}
 		foreach ( $values as $where => $list ) {
 			foreach ( $list as $v ) {
 				foreach ( self::variants( $v ) as $s ) {
+					foreach ( $rules as $id => $r ) {
+						if ( preg_match( $r[1], $s, $m ) ) {
+							return self::hit( $id, $r[0], $where, $m[0] );
+						}
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Cookies y encabezados (v2.13). Solo las reglas que no aparecen en datos legítimos: las cookies de otros plugins
+	 * guardan HTML y JSON, y una regla amplia dejaría afuera a un visitante hasta que las borre.
+	 *
+	 * @param array $rules Reglas.
+	 * @return array|null
+	 */
+	private static function inspect_quiet( $rules ) {
+		unset( $rules['xss'] );
+		$rules['object'] = array( __( 'Objeto PHP inyectado', 'optimizador-pro' ), '/(?:^|[;{}])[OC]:\+?\d+:"[A-Za-z_\\\\][\w\\\\]*":\d+:\{/' );
+		$v               = array( 'Cookie' => array() );
+		foreach ( $_COOKIE as $k => $c ) {
+			// Sesión de WordPress y medición: firmadas o de terceros, no las lee ningún plugin como datos.
+			if ( ! preg_match( '/^(wordpress_|wp-settings|_ga|_gcl|_gid|_fb|_hj|_cl|sbjs_|PHPSESSID)/i', (string) $k ) ) {
+				$v['Cookie'] = array_merge( $v['Cookie'], array( (string) $k ), self::flatten( array( $c ) ) );
+			}
+		}
+		foreach ( array( 'HTTP_USER_AGENT' => 'User-Agent', 'HTTP_REFERER' => 'Referer', 'HTTP_X_FORWARDED_FOR' => 'X-Forwarded-For', 'HTTP_X_FORWARDED_HOST' => 'X-Forwarded-Host', 'HTTP_CLIENT_IP' => 'Client-IP', 'HTTP_X_REAL_IP' => 'X-Real-IP', 'HTTP_ACCEPT_LANGUAGE' => 'Accept-Language', 'HTTP_X_API_VERSION' => 'X-Api-Version' ) as $h => $name ) {
+			if ( ! empty( $_SERVER[ $h ] ) && is_string( $_SERVER[ $h ] ) ) {
+				$v[ $name ] = array( wp_unslash( $_SERVER[ $h ] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			}
+		}
+		foreach ( $v as $where => $list ) {
+			foreach ( array_slice( $list, 0, 120 ) as $val ) {
+				foreach ( self::variants( substr( $val, 0, 4096 ) ) as $s ) {
 					foreach ( $rules as $id => $r ) {
 						if ( preg_match( $r[1], $s, $m ) ) {
 							return self::hit( $id, $r[0], $where, $m[0] );
@@ -616,6 +656,7 @@ class OPRO_Firewall {
 	 * @return int
 	 */
 	public static function count( $ip, $kind, $window = 60 ) {
+		$ip   = OPRO_Activity::net( $ip );
 		$key  = 'opro_fw_' . $kind . '_' . md5( $ip );
 		$now  = time();
 		$slot = (int) floor( $now / $window );
@@ -688,6 +729,7 @@ class OPRO_Firewall {
 	 */
 	public static function banned( $ip ) {
 		$bans = self::bans();
+		$ip   = isset( $bans[ $ip ] ) ? $ip : OPRO_Activity::net( $ip ); // Bloqueos anteriores a la 2.13: por IP exacta.
 		return ( isset( $bans[ $ip ] ) && $bans[ $ip ]['until'] > time() ) ? $bans[ $ip ] : null;
 	}
 
@@ -704,6 +746,7 @@ class OPRO_Firewall {
 		}
 		$c     = self::config();
 		$bans  = self::bans();
+		$ip    = OPRO_Activity::net( $ip );
 		$prev  = isset( $bans[ $ip ] ) ? $bans[ $ip ] : null;
 		$times = ( $prev && $prev['until'] > time() - DAY_IN_SECONDS ) ? (int) $prev['times'] + 1 : 1;
 		$mins  = $times >= 3 ? 1440 : ( $times >= 2 ? 240 : (int) $c['ban_minutes'] );
@@ -777,7 +820,7 @@ class OPRO_Firewall {
 	 */
 	public static function unban( $ip ) {
 		$bans = self::bans();
-		unset( $bans[ $ip ] );
+		unset( $bans[ $ip ], $bans[ OPRO_Activity::net( $ip ) ] );
 		self::save_bans( $bans );
 	}
 
@@ -906,9 +949,54 @@ class OPRO_Firewall {
 			'Content-Security-Policy' => "frame-ancestors 'self'" . ( $https ? '; upgrade-insecure-requests' : '' ),
 		);
 		if ( $https ) {
-			$h['Strict-Transport-Security'] = 'max-age=31536000';
+			$h['Strict-Transport-Security'] = 'max-age=' . self::hsts_age();
 		}
 		return $h;
+	}
+
+	/**
+	 * Duración de HSTS según hace cuánto está activo (v2.13). El navegador recuerda "solo https" ese tiempo: si el
+	 * certificado falla el primer día, con un año el sitio quedaría inaccesible para quien ya entró.
+	 *
+	 * @return int Segundos.
+	 */
+	public static function hsts_age() {
+		$s = (int) get_option( 'opro_hsts_since', 0 );
+		$d = $s ? time() - $s : 0;
+		if ( $d < DAY_IN_SECONDS ) {
+			return 300;
+		}
+		return $d < WEEK_IN_SECONDS ? DAY_IN_SECONDS : ( $d < 30 * DAY_IN_SECONDS ? WEEK_IN_SECONDS : YEAR_IN_SECONDS );
+	}
+
+	/**
+	 * Tarea diaria: alarga HSTS y lo reescribe donde esté puesto.
+	 */
+	public static function hsts_daily() {
+		if ( 0 !== strpos( home_url(), 'https://' ) ) {
+			return;
+		}
+		$hs  = OPRO_Hardening::status();
+		$ht  = 'plugin' === ( $hs['headers']['status'] ?? '' );
+		$php = ! empty( self::config()['headers_php'] );
+		if ( ! $ht && ! $php ) {
+			delete_option( 'opro_hsts_since' );
+			return;
+		}
+		if ( ! get_option( 'opro_hsts_since' ) ) {
+			update_option( 'opro_hsts_since', time(), true );
+		}
+		$age = self::hsts_age();
+		if ( (int) get_option( 'opro_hsts_age' ) === $age ) {
+			return;
+		}
+		update_option( 'opro_hsts_age', $age, false );
+		if ( $ht ) {
+			OPRO_Hardening::rewrite( 'headers' );
+		}
+		if ( $php && OPRO_Cache::own_enabled() ) {
+			OPRO_PageCache::write_config();
+		}
 	}
 
 	/**

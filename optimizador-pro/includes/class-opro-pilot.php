@@ -118,8 +118,13 @@ class OPRO_Pilot {
 		if ( ! $uid ) {
 			return;
 		}
+		$prev = get_current_user_id();
 		wp_set_current_user( $uid );
-		$done = self::apply_many( 'bajo' );
+		try {
+			$done = self::apply_many( 'bajo' );
+		} finally {
+			wp_set_current_user( $prev ); // v2.13: las tareas que siguen en este mismo pedido no quedan como administrador.
+		}
 		$left = self::pending();
 		$new  = array_diff_key( $left, array_flip( (array) $before['notified'] ) );
 		if ( $s['email'] && ( $done || $new ) ) {
@@ -284,10 +289,11 @@ class OPRO_Pilot {
 					'risk'   => 'medio',
 					/* translators: 1: plugin, 2: old, 3: new */
 					'title'  => sprintf( __( 'Actualizar %1$s (%2$s → %3$s): tiene fallas de seguridad conocidas', 'optimizador-pro' ), $it['name'], $it['version'], $new ),
-					'detail' => __( 'La versión instalada tiene vulnerabilidades publicadas y ya salió la versión corregida. Antes de actualizar se revisa la home; si después da error se te avisa (una actualización no se puede deshacer desde el historial: si algo falla, restaurá la copia).', 'optimizador-pro' ),
+					'detail' => __( 'La versión instalada tiene vulnerabilidades publicadas y ya salió la versión corregida. Antes de actualizar se copia la base y se guarda la versión anterior; después se revisan varias páginas y, si algo se rompió, vuelve atrás solo.', 'optimizador-pro' ),
 					'fix'    => 'plugin_update',
 					'arg'    => $file,
 					'undo'   => false,
+					'backup' => true,
 					'tab'    => 'proteccion',
 				);
 			}
@@ -1649,49 +1655,28 @@ class OPRO_Pilot {
 		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
 			return new WP_Error( 'opro_pilot', __( 'DISALLOW_FILE_MODS está activo: actualizalo desde el hosting.', 'optimizador-pro' ) );
 		}
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/misc.php';
-		$was  = is_plugin_active( $file );
-		$up   = new Plugin_Upgrader( new Automatic_Upgrader_Skin() );
-		$res  = $up->bulk_upgrade( array( $file ) );
-		$one  = is_array( $res ) && isset( $res[ $file ] ) ? $res[ $file ] : $res;
-		if ( is_wp_error( $one ) ) {
-			return $one;
+		// v2.13: con red de seguridad (guarda la versión anterior, revisa el sitio y vuelve atrás si algo se rompe).
+		$av = OPRO_Safeup::available();
+		if ( ! isset( $av[ 'plugin:' . $file ] ) ) {
+			return new WP_Error( 'opro_pilot', __( 'WordPress no tiene el paquete de esa actualización (en plugins pagos suele faltar la licencia). Probá desde Plugins → Actualizar.', 'optimizador-pro' ) );
 		}
-		if ( ! $one ) {
-			return new WP_Error( 'opro_pilot', __( 'WordPress no pudo actualizarlo (permisos de archivos o el paquete no se descargó). Probá desde Plugins → Actualizar.', 'optimizador-pro' ) );
+		$it = $av[ 'plugin:' . $file ];
+		$r  = OPRO_Safeup::one( $it );
+		if ( is_wp_error( $r ) ) {
+			return $r;
 		}
-		wp_clean_plugins_cache();
-		if ( $was && ! is_plugin_active( $file ) ) {
-			activate_plugin( $file, '', false, true );
+		if ( 'rolled' === $r['status'] ) {
+			return new WP_Error( 'opro_pilot', __( 'La versión nueva rompía el sitio y se volvió a la anterior:', 'optimizador-pro' ) . ' ' . implode( ' ', $r['problems'] ) );
 		}
-		$data = get_plugin_data( WP_PLUGIN_DIR . '/' . $file, false, false );
 		OPRO_Changes::record(
 			/* translators: 1: plugin, 2: version */
-			sprintf( __( 'Plugin actualizado: %1$s %2$s', 'optimizador-pro' ), $data['Name'], $data['Version'] ),
+			sprintf( __( 'Plugin actualizado: %1$s %2$s', 'optimizador-pro' ), $it['name'], $it['to'] ),
 			'note',
 			array(),
-			array( $data['Name'] )
+			array( $it['name'] )
 		);
-		if ( class_exists( 'OPRO_Guard' ) ) {
-			$v = OPRO_Guard::vulns();
-			if ( $v ) {
-				$slug       = dirname( $file );
-				$v['items'] = array_values(
-					array_filter(
-						$v['items'],
-						function ( $x ) use ( $slug ) {
-							return $x['slug'] !== $slug;
-						}
-					)
-				);
-				update_option( OPRO_Guard::VULNS, $v, false );
-			}
-		}
 		/* translators: 1: plugin, 2: version */
-		return array( 'changed' => array( sprintf( __( '%1$s actualizado a %2$s', 'optimizador-pro' ), $data['Name'], $data['Version'] ) ) );
+		return array( 'changed' => array( sprintf( __( '%1$s actualizado a %2$s', 'optimizador-pro' ), $it['name'], $it['to'] ) ) );
 	}
 
 	/**

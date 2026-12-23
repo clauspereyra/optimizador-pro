@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.11.0
+ * Version:           2.12.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.11.0' );
+define( 'OPRO_VERSION', '2.12.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -268,6 +268,10 @@ function opro_bootstrap() {
 	add_action( 'opro_daily', array( 'OPRO_Backup', 'daily' ) );
 	add_action( 'opro_backup_step', array( 'OPRO_Backup', 'cron_step' ) );
 	add_action( 'admin_post_opro_backup_dl', array( 'OPRO_Backup', 'download' ) );
+	// v2.12: copias fuera del servidor.
+	add_action( 'opro_remote_step', array( 'OPRO_Remote', 'cron_step' ) );
+	add_action( 'opro_daily', array( 'OPRO_Remote', 'daily' ), 50 );
+	add_action( 'admin_post_opro_restorer', array( 'OPRO_Remote', 'download_restorer' ) );
 	// v1.4: medición (Analytics, Meta, eventos) y estadísticas en el escritorio.
 	if ( ! $visit || $has( 'opro_tracking', 'ga4_on' ) || $has( 'opro_tracking', 'px_on' ) || OPRO_Settings::on( 'gtm' ) ) {
 		OPRO_Tracking::init();
@@ -412,6 +416,7 @@ function opro_deactivate() {
 	wp_clear_scheduled_hook( 'opro_watchdog' );
 	wp_clear_scheduled_hook( 'opro_daily' );
 	wp_clear_scheduled_hook( 'opro_backup_step' );
+	wp_clear_scheduled_hook( 'opro_remote_step' );
 	wp_clear_scheduled_hook( 'opro_cache_preload' );
 	wp_clear_scheduled_hook( 'opro_gfonts_fetch' );
 	wp_clear_scheduled_hook( 'opro_pagecache_gc' );

@@ -425,6 +425,9 @@ class OPRO_Admin {
 	 * Después de activar el plugin, abrir Primeros pasos (una sola vez, sin activación masiva).
 	 */
 	public static function activation_redirect() {
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_ajax() || wp_doing_cron() ) {
+			return; // v2.12: por consola, la redirección cancelaba en silencio la primera orden después de activar.
+		}
 		if ( ! get_transient( 'opro_activation_redirect' ) ) {
 			return;
 		}

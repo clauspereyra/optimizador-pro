@@ -856,8 +856,9 @@
 			guardLeave(true);
 			var fails = 0;
 			var step = function () {
-				post('opro_assist', { op: 'bk_step' }).then(function (r) {
+				post('opro_assist', { op: kind === 'remote' ? 'rm_step' : 'bk_step' }).then(function (r) {
 					fails = 0;
+					if (r.finished && kind !== 'remote' && document.querySelector('#opro-pr-remote [data-op="rm_off"]')) { kind = 'remote'; setTimeout(step, 400); return; } // v2.12: sigue con el envío.
 					if (r.finished) { guardLeave(false); progress(false); toast(OPRO.i18n.bkDone); setTimeout(function () { reloadTo('opro-pr-backup'); }, 1200); return; }
 					progress(r.text + ' (' + r.pct + '%)');
 					setTimeout(step, 400);
@@ -868,10 +869,22 @@
 				});
 			};
 			progress(OPRO.i18n.prBusy);
-			if (kind === 'continue') { step(); return; }
+			if (kind === 'continue' || kind === 'remote') { step(); return; }
 			post('opro_assist', { op: 'bk_start', id: kind }).then(function (r) { progress(r.text); step(); }).catch(function (e) { secFail(b, e); });
 		});
 	});
+
+	// v2.12: copias externas: muestra solo los datos del destino elegido.
+	var rmTypes = document.querySelectorAll('input[name="rm_type"]');
+	if (rmTypes.length) {
+		var rmShow = function () {
+			var v = document.querySelector('input[name="rm_type"]:checked').value;
+			document.querySelector('.opro-rm-github').hidden = v !== 'github';
+			document.querySelector('.opro-rm-s3').hidden = v !== 's3';
+		};
+		rmTypes.forEach(function (r) { r.addEventListener('change', rmShow); });
+		rmShow();
+	}
 
 	// v1.0.4: imágenes en WebP.
 	var wpRun = document.getElementById('opro-webp-run');

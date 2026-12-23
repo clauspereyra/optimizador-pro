@@ -118,6 +118,7 @@ class OPRO_Admin_Protect {
 		self::render_vulns( $vu );
 		self::render_phishing();
 		self::render_domain();
+		self::render_remote();
 		self::render_backups( $bk );
 	}
 
@@ -712,6 +713,81 @@ class OPRO_Admin_Protect {
 	 * ================================================================== */
 
 	/**
+	 * Copias fuera del servidor (v2.12).
+	 */
+	private static function render_remote() {
+		if ( ! OPRO_Admin::can_security() ) {
+			return;
+		}
+		$c    = OPRO_Remote::config();
+		$last = get_option( OPRO_Remote::LAST );
+		$job  = OPRO_Remote::job();
+		echo '<div class="opro-card" id="opro-pr-remote"><h2>' . esc_html__( 'Copias fuera del servidor', 'optimizador-pro' ) . '</h2>';
+		echo '<p class="opro-muted">' . esc_html__( 'Si atacan el sitio o se cae el hosting, las copias que están adentro se pierden con él. Acá cada copia sale cifrada hacia un repositorio privado de GitHub o un almacenamiento propio, y con el archivo restaurar.php se rehace el sitio aunque WordPress ya no exista.', 'optimizador-pro' ) . '</p>';
+		$miss = OPRO_Vault::missing();
+		if ( '' !== $miss ) {
+			/* translators: %s: extensions */
+			echo '<p class="opro-warning">' . esc_html( sprintf( __( 'Al hosting le falta %s: pedile al soporte que lo active.', 'optimizador-pro' ), $miss ) ) . '</p></div>';
+			return;
+		}
+		if ( $c['on'] && '' === OPRO_Remote::pass() ) {
+			echo '<p class="opro-warning">' . esc_html__( 'Las claves guardadas ya no se pueden leer (pasa al restaurar el sitio cerrando las sesiones, o al cambiar las claves de wp-config.php). Volvé a cargar abajo el token: se crea una clave de recuperación nueva. Las copias anteriores se siguen abriendo con la clave anterior.', 'optimizador-pro' ) . '</p>';
+			$c['on']     = 0;
+			$c['tested'] = 0;
+		}
+		if ( $c['on'] ) {
+			$when = is_array( $last ) ? ( $last['ok'] ? self::dot( 'ok' ) . ' ' . esc_html( sprintf( /* translators: 1: date, 2: size */ __( 'Activas. Última copia afuera: %1$s (%2$s).', 'optimizador-pro' ), self::dt( $last['time'] ), size_format( $last['size'] ) ) ) : self::dot( 'fail' ) . ' ' . esc_html( sprintf( /* translators: 1: date, 2: error */ __( 'La última falló (%1$s): %2$s', 'optimizador-pro' ), self::dt( $last['time'] ), $last['error'] ) ) ) : self::dot( 'warn' ) . ' ' . esc_html__( 'Activas, pero todavía no salió ninguna.', 'optimizador-pro' );
+			$l = OPRO_Remote::listing();
+			if ( ! is_array( $last ) && is_array( $l ) && $l ) { // Sitio recién restaurado: el registro local no lo sabe, el destino sí.
+				$when = self::dot( 'ok' ) . ' ' . esc_html( sprintf( /* translators: %s: date */ __( 'Activas. Última copia afuera: %s.', 'optimizador-pro' ), self::dt( strtotime( substr( $l[0]['id'], 0, 8 ) . ' ' . substr( $l[0]['id'], 9, 6 ) . ' UTC' ) ) ) );
+			}
+			echo '<p>' . $when . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Partes escapadas arriba.
+			if ( is_array( $last ) && empty( $last['full'] ) ) {
+				echo '<p class="opro-warning">' . esc_html__( 'Falta la primera copia completa: con la base sola no se puede rehacer el sitio.', 'optimizador-pro' ) . '</p>';
+			}
+			if ( $job ) {
+				$p = OPRO_Remote::progress( $job );
+				echo '<p><strong>' . esc_html( $p['text'] . ' · ' . $p['pct'] . '%' ) . '</strong> <button type="button" class="button button-small opro-bk-run" data-kind="remote">' . esc_html__( 'Seguir desde acá', 'optimizador-pro' ) . '</button> ' . self::btn( 'rm_cancel', __( 'Cancelar', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			if ( is_wp_error( $l ) ) {
+				echo '<p class="opro-warning">' . esc_html( $l->get_error_message() ) . '</p>';
+			} elseif ( $l ) {
+				$n = count( array_filter( $l, function ( $b ) { return (bool) strpos( $b['id'], '-full-' ); } ) );
+				/* translators: 1: full, 2: database */
+				echo '<p>' . esc_html( sprintf( __( 'Afuera hay %1$d completas y %2$d de la base de datos.', 'optimizador-pro' ), $n, count( $l ) - $n ) ) . ' ' . self::btn( 'rm_verify', __( 'Comprobar que se puede abrir', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo '<p class="opro-actions">';
+			if ( ! $job && ! OPRO_Backup::job() ) {
+				echo '<button type="button" class="button button-primary opro-bk-run" data-kind="full">' . esc_html__( 'Hacer y mandar una copia completa ahora', 'optimizador-pro' ) . '</button> ';
+			}
+			echo '<a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=opro_restorer' ), 'opro_restorer' ) ) . '">' . esc_html__( 'Descargar restaurar.php', 'optimizador-pro' ) . '</a> ' . self::btn( 'rm_off', __( 'Apagar', 'optimizador-pro' ), '', __( '¿Dejar de mandar copias afuera? Las que ya están quedan.', 'optimizador-pro' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo '<details><summary>' . esc_html__( 'Ver la clave de recuperación', 'optimizador-pro' ) . '</summary><p><code>' . esc_html( OPRO_Remote::pass() ) . '</code></p></details>';
+		} elseif ( ! empty( $c['tested'] ) && '' !== OPRO_Remote::pass() ) {
+			echo '<div class="opro-warning" data-form="rm2"><p><strong>' . esc_html__( 'Guardá esta clave de recuperación fuera del sitio:', 'optimizador-pro' ) . '</strong></p><p><code style="font-size:16px">' . esc_html( OPRO_Remote::pass() ) . '</code></p><p>' . esc_html__( 'Sin ella las copias no se pueden abrir: ni vos, ni GitHub, ni nosotros. Ponela en tu gestor de contraseñas y también en papel. Si solo queda acá, se pierde junto con el sitio.', 'optimizador-pro' ) . '</p>';
+			echo '<p><label>' . esc_html__( 'Escribí el último grupo de 5 para confirmar que la guardaste:', 'optimizador-pro' ) . ' <input type="text" name="rm_end" size="8" autocomplete="off"></label> <button type="button" class="button button-primary opro-pr-save" data-op="rm_confirm">' . esc_html__( 'Ya la guardé: activar', 'optimizador-pro' ) . '</button></p></div>';
+		}
+		$row = function ( $k, $label, $val, $hint = '', $pass = false ) {
+			echo '<p><label><strong>' . esc_html( $label ) . '</strong><br><input type="' . ( $pass ? 'password' : 'text' ) . '" class="regular-text" name="rm_' . esc_attr( $k ) . '" value="' . esc_attr( $val ) . '" autocomplete="' . ( $pass ? 'new-password' : 'off' ) . '"></label>' . ( '' !== $hint ? '<br><span class="opro-muted">' . esc_html( $hint ) . '</span>' : '' ) . '</p>';
+		};
+		$kept = __( 'Guardado. Dejalo vacío para no cambiarlo.', 'optimizador-pro' );
+		echo '<details' . ( $c['on'] || ! empty( $c['tested'] ) ? '' : ' open' ) . '><summary><strong>' . esc_html__( 'Dónde se guardan', 'optimizador-pro' ) . '</strong></summary><div data-form="rm">';
+		echo '<p><label><input type="radio" name="rm_type" value="github"' . checked( $c['type'], 'github', false ) . '> ' . esc_html__( 'GitHub (repositorio privado): gratis y simple', 'optimizador-pro' ) . '</label><br><label><input type="radio" name="rm_type" value="s3"' . checked( $c['type'], 's3', false ) . '> ' . esc_html__( 'Almacenamiento S3 (Backblaze B2, Cloudflare R2, Amazon): mejor para sitios grandes, y puede bloquear el borrado', 'optimizador-pro' ) . '</label></p>';
+		echo '<div class="opro-rm-github"><ol><li>' . esc_html__( 'En GitHub creá un repositorio Private, por ejemplo copias-misitio. Uno por sitio.', 'optimizador-pro' ) . '</li><li>' . esc_html__( 'Settings → Developer settings → Fine-grained tokens → Generate. En Repository access elegí solo ese repositorio y en Permissions → Contents, Read and write.', 'optimizador-pro' ) . '</li><li>' . esc_html__( 'Anotá cuándo vence el token: ese día las copias dejan de salir (te avisamos por correo).', 'optimizador-pro' ) . '</li></ol>';
+		$row( 'repo', __( 'Repositorio (usuario/nombre)', 'optimizador-pro' ), $c['repo'] );
+		$row( 'token', __( 'Token', 'optimizador-pro' ), '', '' !== $c['token'] ? $kept : '', true );
+		echo '<p class="opro-muted">' . esc_html__( 'Quien controle el sitio podría usar este token para borrar las copias. Para que eso no sea posible, usá S3 con el bloqueo de borrado (Object Lock) encendido en el bucket, o bajá una copia a tu computadora cada tanto.', 'optimizador-pro' ) . '</p></div>';
+		echo '<div class="opro-rm-s3">';
+		$row( 'endpoint', __( 'Dirección del servicio (endpoint)', 'optimizador-pro' ), $c['endpoint'], 'https://s3.us-west-004.backblazeb2.com · https://CUENTA.r2.cloudflarestorage.com' );
+		$row( 'region', __( 'Región', 'optimizador-pro' ), $c['region'], __( 'En Cloudflare R2: auto. En Backblaze, la parte del medio de la dirección (us-west-004).', 'optimizador-pro' ) );
+		$row( 'bucket', 'Bucket', $c['bucket'] );
+		$row( 'key', __( 'Identificador de la clave', 'optimizador-pro' ), $c['key'] );
+		$row( 'secret', __( 'Clave secreta', 'optimizador-pro' ), '', '' !== $c['secret'] ? $kept : '', true );
+		echo '</div>';
+		echo '<p>' . esc_html__( 'Guardar afuera las últimas', 'optimizador-pro' ) . ' <input type="number" class="small-text" min="2" max="60" name="rm_keep_db" value="' . (int) $c['keep_db'] . '"> ' . esc_html__( 'bases y', 'optimizador-pro' ) . ' <input type="number" class="small-text" min="2" max="12" name="rm_keep_full" value="' . (int) $c['keep_full'] . '"> ' . esc_html__( 'completas. Además queda una completa de cada uno de los últimos 3 meses, por si un ataque se descubre tarde.', 'optimizador-pro' ) . '</p>';
+		echo '<p><button type="button" class="button button-primary opro-pr-save" data-op="rm_save">' . esc_html__( 'Guardar y probar la conexión', 'optimizador-pro' ) . '</button></p></div></details></div>';
+	}
+
+	/**
 	 * Ejecuta una acción de la pestaña.
 	 *
 	 * @param string $op Acción.
@@ -721,7 +797,7 @@ class OPRO_Admin_Protect {
 	public static function op( $op, $id ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- El nonce lo verifica ajax_assist.
 		if ( ! OPRO_Admin::can_security() ) {
-			$mine = array( 'vg_monitor', 'vg_alerts', 'vg_alerts_off', 'vg_watchdog', 'vg_selfheal', 'mg_report', 'sh_bl_on', 'sh_bl_refresh', 'sh_bl_off', 'sh_hide_on', 'sh_weekly_test', 'mg_save', 'mg_send', 'mg_trust', 'mg_clear', 'mg_reg_off', 'mg_comments_off', 'mg_antispam_on', 'spam_save', 'spam_allow', 'spam_clear', 'fw_save', 'fw_test', 'fw_unban', 'fw_clear', 'headers_on', 'headers_off', 'headers_php_on', 'headers_php_off', 'headers_check', 'vuln_batch', 'phish_scan', 'phish_quar', 'gsb', 'domain', 'dns_check', 'dns_accept', 'bk_save', 'bk_start', 'bk_step', 'bk_cancel', 'bk_delete', 'csp_on', 'csp_off', 'csp_allow', 'csp_clear' );
+			$mine = array( 'vg_monitor', 'vg_alerts', 'vg_alerts_off', 'vg_watchdog', 'vg_selfheal', 'mg_report', 'sh_bl_on', 'sh_bl_refresh', 'sh_bl_off', 'sh_hide_on', 'sh_weekly_test', 'mg_save', 'mg_send', 'mg_trust', 'mg_clear', 'mg_reg_off', 'mg_comments_off', 'mg_antispam_on', 'spam_save', 'spam_allow', 'spam_clear', 'fw_save', 'fw_test', 'fw_unban', 'fw_clear', 'headers_on', 'headers_off', 'headers_php_on', 'headers_php_off', 'headers_check', 'vuln_batch', 'phish_scan', 'phish_quar', 'gsb', 'domain', 'dns_check', 'dns_accept', 'bk_save', 'bk_start', 'bk_step', 'bk_cancel', 'bk_delete', 'csp_on', 'csp_off', 'csp_allow', 'csp_clear', 'rm_save', 'rm_confirm', 'rm_off', 'rm_step', 'rm_cancel', 'rm_verify' );
 			return in_array( $op, $mine, true ) ? new WP_Error( 'opro', __( 'Hace falta poder instalar plugins para usar la protección.', 'optimizador-pro' ) ) : null;
 		}
 		$post = function ( $k ) {
@@ -950,6 +1026,27 @@ class OPRO_Admin_Protect {
 				$r = OPRO_Guard::dns_accept();
 				delete_transient( 'opro_dns_cmp' );
 				return is_wp_error( $r ) ? $r : array( 'changed' => array( __( 'Referencia actualizada.', 'optimizador-pro' ) ) );
+			case 'rm_save':
+				$in = array();
+				foreach ( array( 'type', 'repo', 'token', 'endpoint', 'region', 'bucket', 'key', 'secret', 'keep_db', 'keep_full' ) as $k ) {
+					$v = $post( 'rm_' . $k );
+					if ( null !== $v ) {
+						$in[ $k ] = $v;
+					}
+				}
+				return OPRO_Remote::save( $in );
+			case 'rm_confirm':
+				return OPRO_Remote::confirm( (string) $post( 'rm_end' ) );
+			case 'rm_off':
+				OPRO_Remote::off();
+				return array( 'changed' => array( __( 'Copias externas apagadas. Las que ya están afuera quedan.', 'optimizador-pro' ) ) );
+			case 'rm_step':
+				return OPRO_Remote::step();
+			case 'rm_cancel':
+				OPRO_Remote::cancel();
+				return array( 'changed' => array( __( 'Envío cancelado.', 'optimizador-pro' ) ) );
+			case 'rm_verify':
+				return OPRO_Remote::verify();
 			case 'bk_save':
 				$in = array();
 				foreach ( array( 'db_daily', 'files_weekly', 'weekday', 'keep_db', 'keep_files', 'include_plugins', 'email_db' ) as $k ) {

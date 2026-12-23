@@ -92,9 +92,9 @@ class OPRO_Alerts {
 		set_transient( $tk, 1, 10 * MINUTE_IN_SECONDS );
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$text = $body . "\n\n" . self::who() . "\n" . wp_date( 'd/m/Y H:i' ) . "\n\n";
-		$text .= $grave
+		$text .= null === $grave ? '' : ( $grave // null: es un aviso técnico, no una acción de alguien (v2.12).
 			? __( 'Si fuiste vos o alguien de tu equipo, no hace falta hacer nada. Si no lo reconocés, puede ser un hackeo: cambiá las contraseñas de los administradores, revisá Usuarios y Plugins, y corré el escáner en Optimizador Pro → Seguridad.', 'optimizador-pro' )
-			: __( 'Si fuiste vos, ignorá este aviso.', 'optimizador-pro' );
+			: __( 'Si fuiste vos, ignorá este aviso.', 'optimizador-pro' ) );
 		$text .= "\n\n" . add_query_arg( array( 'page' => 'optimizador-pro', 'tab' => 'proteccion' ), admin_url( 'admin.php' ) ) . "#opro-pr-watch\n";
 		$log   = get_option( 'opro_alerts_log', array() );
 		$log   = is_array( $log ) ? $log : array();

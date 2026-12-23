@@ -1,0 +1,91 @@
+# Revisa cada cambio antes de publicarlo. No publica nada: eso lo hace release.yml al crear una versión.
+name: Pruebas
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sintaxis:
+    name: Sintaxis en PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Todos los archivos
+        run: |
+          find optimizador-pro herramientas pruebas -name '*.php' -print0 | xargs -0 -n1 -P4 php -d error_reporting=-1 -d display_errors=1 -l > /tmp/l.txt 2>&1 || true
+          if grep -v '^No syntax errors' /tmp/l.txt | grep -v '^$'; then exit 1; fi
+
+  estandares:
+    name: Seguridad y compatibilidad (phpcs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Instalar los estándares
+        run: |
+          mkdir /tmp/cs && cd /tmp/cs && composer init -n --name opro/cs
+          composer config allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
+          composer config minimum-stability dev && composer config prefer-stable true
+          composer require -n -q wp-coding-standards/wpcs:^3.1 'phpcompatibility/php-compatibility:^10.0@alpha'
+      - name: Revisar
+        run: /tmp/cs/vendor/bin/phpcs -q --standard=pruebas/phpcs.xml --warning-severity=0 --report=full
+
+  sitio:
+    name: Sitio real, WordPress ${{ matrix.wp }} con PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wp: '6.5.5', php: '7.4', woo: '0' }
+          - { wp: 'latest', php: '8.3', woo: '1' }
+          - { wp: 'latest', php: '8.4', woo: '1' }
+    services:
+      mysql:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, zip, gd, curl, openssl, intl
+          tools: wp-cli
+          coverage: none
+      - name: Armar el sitio
+        env: { WP_VERSION: '${{ matrix.wp }}', WOO: '${{ matrix.woo }}' }
+        run: bash pruebas/instalar.sh
+      - name: Ingreso, firewall, caché y SEO
+        run: bash pruebas/regresion.sh
+      - name: Compra en WooCommerce
+        if: matrix.woo == '1'
+        run: bash pruebas/compra.sh
+      - name: Simulacro de desastre y recuperación
+        run: bash pruebas/desastre.sh
+      - name: Registro de errores
+        if: failure()
+        run: tail -40 /tmp/opro-sitio/wp-content/debug.log || true

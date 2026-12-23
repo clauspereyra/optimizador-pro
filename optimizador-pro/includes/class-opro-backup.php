@@ -134,6 +134,16 @@ class OPRO_Backup {
 	public static function all() {
 		$l = get_option( self::LIST, array() );
 		$l = is_array( $l ) ? $l : array();
+		$d = $l ? self::dir() : '';
+		if ( $l && ! is_wp_error( $d ) ) {
+			// v2.12: después de restaurar el sitio, la base nombra copias locales que ya no existen.
+			$l = array_filter(
+				$l,
+				function ( $b ) use ( $d ) {
+					return ! empty( $b['files'][0] ) && is_file( $d . $b['files'][0] );
+				}
+			);
+		}
 		usort(
 			$l,
 			function ( $a, $b ) {
@@ -309,7 +319,7 @@ class OPRO_Backup {
 			}
 			$where = '';
 			if ( $table === $wpdb->options ) {
-				$where = " WHERE option_name NOT LIKE '\\_transient\\_%' AND option_name NOT LIKE '\\_site\\_transient\\_%'";
+				$where = " WHERE option_name NOT LIKE '\\_transient\\_%' AND option_name NOT LIKE '\\_site\\_transient\\_%' AND option_name NOT IN ('opro_backup_job','opro_remote_job')"; // Los trabajos en curso no van: al restaurar quedarían trabados.
 			}
 			$rows = $wpdb->get_results( "SELECT * FROM $qt$where LIMIT " . (int) $job['offset'] . ', 500', ARRAY_N ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			if ( ! $rows ) {
@@ -318,15 +328,19 @@ class OPRO_Backup {
 				continue;
 			}
 			$vals = array();
+			$len  = 0;
 			foreach ( $rows as $row ) {
 				$cells = array();
 				foreach ( $row as $v ) {
 					$cells[] = null === $v ? 'NULL' : "'" . $wpdb->remove_placeholder_escape( $wpdb->_real_escape( $v ) ) . "'";
 				}
 				$vals[] = '(' . implode( ',', $cells ) . ')';
-				if ( count( $vals ) >= 100 ) {
+				$len   += strlen( end( $vals ) );
+				// v2.12: también se corta por peso. Con páginas de Elementor, 100 filas pueden superar lo que MySQL acepta en una orden.
+				if ( count( $vals ) >= 100 || $len > 524288 ) {
 					gzwrite( $gz, "INSERT INTO $qt VALUES " . implode( ',', $vals ) . ";\n" );
 					$vals = array();
+					$len  = 0;
 				}
 			}
 			if ( $vals ) {
@@ -473,7 +487,7 @@ class OPRO_Backup {
 		}
 		$list   = get_option( self::LIST, array() );
 		$list   = is_array( $list ) ? $list : array();
-		$list[] = array(
+		$new    = array(
 			'id'       => $job['id'],
 			'kind'     => $job['kind'],
 			'by'       => $job['by'],
@@ -483,6 +497,7 @@ class OPRO_Backup {
 			'size'     => $size,
 			'nfiles'   => (int) $job['list_n'],
 		);
+		$list[] = $new;
 		update_option( self::LIST, $list, false );
 		delete_option( self::JOB );
 		update_option(
@@ -496,6 +511,7 @@ class OPRO_Backup {
 			false
 		);
 		self::rotate();
+		OPRO_Remote::queue( $new ); // v2.12: copia fuera del servidor.
 		$c = self::config();
 		if ( $c['email_db'] ) {
 			self::email_db( $job, $dir );

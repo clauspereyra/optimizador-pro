@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.11.0
+Stable tag: 2.12.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,13 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.12.0 =
+* Nuevo: "Copias fuera del servidor" en Protección. Cada copia sale cifrada (AES-256) a un repositorio privado de GitHub o a un almacenamiento S3 (Backblaze B2, Cloudflare R2, Amazon): la base todos los días y el sitio completo una vez por semana. Se guardan las últimas y una completa de cada uno de los últimos 3 meses. Viene apagado.
+* Nuevo: restaurar.php. Un solo archivo que rehace el sitio aunque WordPress ya no exista: comprueba que la copia no esté alterada, instala un WordPress limpio de la misma versión, repone archivos y base, aparta lo que había y se borra solo. Pide la clave de recuperación, que se muestra al activar las copias: guardala fuera del sitio.
+* Nuevo: botón para comprobar que la última copia externa se puede abrir de verdad. Si una copia deja de salir, llega un aviso por correo.
+* Corregido: en sitios con páginas de Elementor muy grandes, la copia de la base podía generar órdenes que MySQL rechaza al restaurar. Ahora se cortan por peso.
+* Corregido: después de activar el plugin por WP-CLI, la primera orden siguiente se cancelaba sin aviso.
 
 = 2.11.0 =
 * Nuevo: imagen principal automática (LCP). El plugin aprende de las primeras visitas cuál es la imagen más grande de cada página (también los fondos de Elementor), por separado en celular y computadora, la carga primero y le saca la carga diferida. Optimizaciones → Rendimiento.

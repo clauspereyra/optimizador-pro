@@ -1033,7 +1033,7 @@ class OPRO_Assist {
 				$new[] = $g;
 			}
 			if ( class_exists( 'OPRO_Backup' ) ) {
-				foreach ( OPRO_Backup::problems() as $b ) {
+				foreach ( array_merge( OPRO_Backup::problems(), OPRO_Remote::problems() ) as $b ) {
 					$new[] = $b;
 				}
 			}

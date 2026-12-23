@@ -36,7 +36,7 @@ ok "la visita siguiente lo repone sola" "$(cod $B/) $(ver)" "200 1.1"
 ok "y borra el rescate" "$(ls "$SITIO/wp-content/mu-plugins" | grep -c opro-rescate)" 0
 echo "Volver a mano y desde el panel"
 paquete 1.7 '/* sana */'; ofrecer 1.7
-ok "tanda completa con copia de la base" "$(w eval 'wp_set_current_user(1); $r=OPRO_Safeup::start(""); if(is_wp_error($r)){echo $r->get_error_message();exit;} do{$r=OPRO_Safeup::step();}while(!is_wp_error($r)&&empty($r["done"])); echo is_wp_error($r)?$r->get_error_message():$r["msg"];') $(ver)" "1 actualizado. 1.7"
+ok "tanda completa con copia de la base" "$(w eval 'wp_set_current_user(1); $r=OPRO_Safeup::start("plugin:prueba-red/prueba-red.php"); if(is_wp_error($r)){echo $r->get_error_message();exit;} do{$r=OPRO_Safeup::step();}while(!is_wp_error($r)&&empty($r["done"])); echo is_wp_error($r)?$r->get_error_message():$r["msg"];') $(ver)" "1 actualizado. 1.7"
 ok "volver a la anterior" "$(w eval 'wp_set_current_user(1); $e=OPRO_Safeup::entries()[0]; $r=OPRO_Safeup::back($e["id"]); echo is_wp_error($r)?$r->get_error_message():"bien";') $(ver)" "bien 1.1"
 echo "Automáticas"
 ofrecer 1.7; w eval 'OPRO_Safeup::save(array("auto"=>1,"wait"=>2)); update_option("opro_safeup_seen",array());'
@@ -48,7 +48,7 @@ w plugin deactivate prueba-red; rm -rf "$PL/prueba-red"
 
 echo "Cuentas"
 cat > "$SITIO/wp-content/mu-plugins/falso-pwned.php" <<'P'
-<?php add_filter('pre_http_request',function($p,$a,$u){ if(false===strpos($u,'pwnedpasswords'))return $p; file_put_contents(WP_CONTENT_DIR.'/pwned.txt',$u."\n",FILE_APPEND); $h=strtoupper(sha1('admin123x')); return array('response'=>array('code'=>200,'message'=>''),'headers'=>array(),'cookies'=>array(),'body'=>"0000000000000000000000000000000000A:3\r\n".substr($h,5).":912\r\n"); },10,3);
+<?php add_filter('wp_is_application_passwords_available','__return_true'); add_filter('pre_http_request',function($p,$a,$u){ if(false===strpos($u,'pwnedpasswords'))return $p; file_put_contents(WP_CONTENT_DIR.'/pwned.txt',$u."\n",FILE_APPEND); $h=strtoupper(sha1('admin123x')); return array('response'=>array('code'=>200,'message'=>''),'headers'=>array(),'cookies'=>array(),'body'=>"0000000000000000000000000000000000A:3\r\n".substr($h,5).":912\r\n"); },10,3);
 add_action('rest_api_init',function(){ register_rest_route('p/v1','/token',array('methods'=>'POST','permission_callback'=>'__return_true','callback'=>function($r){ $u=wp_authenticate($r['u'],$r['p']); return is_wp_error($u)?new WP_Error($u->get_error_code(),'x',array('status'=>403)):array('ok'=>$u->ID); })); });
 P
 entrar() { rm -f /tmp/gl; curl -s -o /dev/null -w '%{http_code}' -c /tmp/gl -b 'wordpress_test_cookie=WP+Cookie+check' -d 'log=admin&pwd=admin123x&testcookie=1' $B/wp-login.php; }
@@ -67,7 +67,7 @@ ok "ingreso por API sin dos pasos, normal" "$(api)" '"ok":1'
 w eval 'update_user_meta(1,"_opro_2fa_on",1); update_user_meta(1,"_opro_2fa_secret","JBSWY3DPEHPK3PXP");'
 ok "con dos pasos, la contraseña sola no alcanza" "$(api)" opro_2fa_api
 AP="$(w user application-password create 1 prueba --porcelain)"
-ok "una contraseña de aplicación sigue sirviendo" "$(cod -u "admin:$AP" -H 'X-Forwarded-Proto: https' "$B/wp-json/wp/v2/users/me")" "$(w eval 'echo wp_is_application_passwords_available()?200:401;' )"
+ok "una contraseña de aplicación sigue sirviendo" "$(cod -u "admin:$AP" "$B/wp-json/wp/v2/users/me")" 200
 w eval 'delete_user_meta(1,"_opro_2fa_on"); delete_user_meta(1,"_opro_2fa_secret"); update_option("opro_login",array());'
 rm -f "$SITIO/wp-content/mu-plugins/falso-pwned.php" "$SITIO/wp-content/pwned.txt"
 

@@ -209,7 +209,7 @@ class OPRO_WebP {
 				}
 				imagealphablending( $img, false );
 				imagesavealpha( $img, true );
-				$ok = imagewebp( $img, $dest, IMG_WEBP_LOSSLESS );
+				$ok = imagewebp( $img, $dest, IMG_WEBP_LOSSLESS ); // phpcs:ignore PHPCompatibility.Constants.NewConstants.img_webp_losslessFound -- Arriba se comprueba que exista (PHP 8.1).
 				imagedestroy( $img );
 				return (bool) $ok && is_file( $dest );
 			}

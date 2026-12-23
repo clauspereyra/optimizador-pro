@@ -45,6 +45,6 @@ ok "JSON-LD válido" "$(php -r 'preg_match_all("#<script type=\"application/ld\+
 echo "Todo encendido"
 w eval 'wp_set_current_user(1); foreach(array_keys(OPRO_Settings::toggles()) as $k) if(!in_array($k,array("disable_comments","gtm"),true)) OPRO_Settings::set_toggle($k,true);'
 ok "la portada termina bien" "$(curl -s $B/ | grep -c '</html>')" 1
-ok "sin errores de PHP del plugin" "$(grep -c 'optimizador-pro/' "$SITIO/wp-content/debug.log" 2>/dev/null || true)" 0
+touch "$SITIO/wp-content/debug.log"; ok "sin errores de PHP del plugin" "$(grep -c "optimizador-pro/" "$SITIO/wp-content/debug.log")" 0
 grep 'optimizador-pro/' "$SITIO/wp-content/debug.log" 2>/dev/null | sort | uniq -c | head -5
 fin

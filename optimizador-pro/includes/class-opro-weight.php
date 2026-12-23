@@ -573,6 +573,8 @@ class OPRO_Weight {
 						'files'  => array(),
 						'pages'  => array(),
 						'unused' => array(),
+						'on'     => array(), // v2.14: direcciones, para las reglas por página.
+						'idle'   => array(),
 						'nosize' => 0,
 					);
 				}
@@ -599,10 +601,12 @@ class OPRO_Weight {
 			}
 			foreach ( array_keys( $here ) as $o ) {
 				$owners[ $o ]['pages'][] = $p['label'];
+				$owners[ $o ]['on'][]    = $p['url'];
 			}
 			foreach ( $p['unused'] as $o ) {
 				if ( isset( $owners[ $o ] ) ) {
 					$owners[ $o ]['unused'][] = $p['label'];
+					$owners[ $o ]['idle'][]   = $p['url'];
 				}
 			}
 			$pages[] = $pt;

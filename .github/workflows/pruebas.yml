@@ -83,6 +83,8 @@ jobs:
         run: bash pruebas/regresion.sh
       - name: Actualizaciones con red, cuentas e integridad
         run: bash pruebas/red.sh
+      - name: Visitantes reales, complementos por página y menú
+        run: bash pruebas/velocidad.sh
       - name: Compra en WooCommerce
         if: matrix.woo == '1'
         run: bash pruebas/compra.sh

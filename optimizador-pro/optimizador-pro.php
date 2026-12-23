@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.13.0
+ * Version:           2.14.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.13.0' );
+define( 'OPRO_VERSION', '2.14.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -44,7 +44,7 @@ spl_autoload_register( 'opro_autoload' );
 // una consulta en vez de unas 16 (sin caché de objetos, WordPress buscaba cada opción inexistente por separado).
 if ( function_exists( 'wp_prime_option_caches' ) ) {
 	wp_prime_option_caches(
-		array( 'opro_fw', 'opro_bl_on', 'opro_fw_bans', 'opro_schema_extra', 'opro_consent', 'opro_login', 'opro_pagecache', 'opro_webp', 'opro_mr_moves_on', 'opro_tracking', 'opro_antispam', 'opro_mailguard', 'opro_force_https', 'opro_redirects', 'opro_verify', 'opro_snippets', 'opro_db_version', 'opro_ts_broken', 'opro_seo_home', 'opro_gfonts', 'opro_gfonts_queue', 'opro_gfonts_failed', 'opro_csp', 'opro_safeup', 'opro_hsts_since' )
+		array( 'opro_fw', 'opro_bl_on', 'opro_fw_bans', 'opro_schema_extra', 'opro_consent', 'opro_login', 'opro_pagecache', 'opro_webp', 'opro_mr_moves_on', 'opro_tracking', 'opro_antispam', 'opro_mailguard', 'opro_force_https', 'opro_redirects', 'opro_verify', 'opro_snippets', 'opro_db_version', 'opro_ts_broken', 'opro_seo_home', 'opro_gfonts', 'opro_gfonts_queue', 'opro_gfonts_failed', 'opro_csp', 'opro_safeup', 'opro_hsts_since', 'opro_assets' )
 	);
 }
 
@@ -182,6 +182,15 @@ function opro_bootstrap() {
 			OPRO_LCP::init();
 		}
 		add_action( 'save_post', array( 'OPRO_LCP', 'forget' ) );
+	}
+	// v2.14: velocidad de visitantes reales y complementos por página.
+	add_action( 'wp_ajax_opro_rum', array( 'OPRO_RUM', 'receive' ) );
+	add_action( 'wp_ajax_nopriv_opro_rum', array( 'OPRO_RUM', 'receive' ) );
+	if ( $visit && OPRO_Settings::on( 'rum' ) ) {
+		OPRO_RUM::init();
+	}
+	if ( $visit && ( $has( 'opro_assets', 'live' ) || $has( 'opro_assets', 'test' ) ) ) {
+		OPRO_Assets::init();
 	}
 	// v2.11: dominios externos (CSP en modo reporte).
 	add_action( 'wp_ajax_opro_csp', array( 'OPRO_CSP', 'receive' ) );

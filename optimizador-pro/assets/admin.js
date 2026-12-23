@@ -1283,4 +1283,41 @@
 				.catch(function (e) { stop(); progress(false); b.disabled = false; toast(e.message, true); });
 		});
 	});
+	// v2.14: complementos por página y buscador de funciones.
+	var asv = document.getElementById('opro-assets-save');
+	if (asv) {
+		asv.addEventListener('click', function () {
+			var ids = [];
+			document.querySelectorAll('.opro-asset:checked').forEach(function (x) { ids.push(x.value); });
+			asv.disabled = true;
+			post('opro_assist', { op: 'as_test', id: ids.join(',') }).then(function (r) {
+				toast(r.changed.join(' '));
+				setTimeout(function () { reloadTo('opro-assets'); }, 1600);
+			}).catch(function (e) { asv.disabled = false; toast(e.message, true); });
+		});
+	}
+	var fnd = document.getElementById('opro-find');
+	if (fnd) {
+		var flist = document.getElementById('opro-find-list');
+		var plain = function (t) { return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+		var fitems = JSON.parse(fnd.getAttribute('data-items')).map(function (i) { return { t: i[0], u: i[1], p: plain(i[0]) }; });
+		var close = function () { flist.hidden = true; };
+		fnd.addEventListener('input', function () {
+			var words = plain(fnd.value).split(/\s+/).filter(Boolean);
+			flist.textContent = '';
+			if (!words.length) { close(); return; }
+			fitems.filter(function (i) { return words.every(function (w) { return i.p.indexOf(w) > -1; }); }).slice(0, 10).forEach(function (i) {
+				var li = document.createElement('li'), a = document.createElement('a');
+				a.href = i.u; a.textContent = i.t; li.appendChild(a); flist.appendChild(li);
+			});
+			flist.hidden = !flist.children.length;
+		});
+		fnd.addEventListener('keydown', function (e) {
+			var f = flist.querySelector('a');
+			if (e.key === 'Enter' && f && !flist.hidden) { e.preventDefault(); window.location.href = f.href; close(); }
+			if (e.key === 'Escape') { close(); }
+			if (e.key === 'ArrowDown' && f) { e.preventDefault(); f.focus(); }
+		});
+		document.addEventListener('click', function (e) { if (!e.target.closest('.opro-finder')) { close(); } });
+	}
 })();

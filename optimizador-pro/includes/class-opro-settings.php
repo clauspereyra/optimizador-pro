@@ -273,6 +273,12 @@ class OPRO_Settings {
 				'desc'  => __( 'Anota los errores reales que ven los navegadores (a 1 de cada 10 visitantes, sin datos personales) y los muestra en el Asistente con el plugin culpable y qué hacer. Avisa si un error empezó justo después de un cambio. Ocupa menos de 1 KB en la página.', 'optimizador-pro' ),
 				'risk'  => 'bajo',
 			),
+			'rum'                    => array(
+				'group' => 'rendimiento',
+				'label' => __( 'Medir la velocidad de los visitantes reales', 'optimizador-pro' ),
+				'desc'  => __( 'Registra cuánto tarda la página en el celular de cada persona (LCP, INP y CLS), sin cookies ni datos personales. El resultado se ve en Velocidad → PageSpeed.', 'optimizador-pro' ),
+				'risk'  => 'bajo',
+			),
 			'disallow_file_edit'     => array(
 				'group' => 'seguridad',
 				'label' => __( 'Desactivar el editor de archivos del panel', 'optimizador-pro' ),
@@ -288,7 +294,7 @@ class OPRO_Settings {
 	 * @return array
 	 */
 	public static function toggle_keys() {
-		return array( 'lcp_auto', 'ai_no_train', 'wc_fragments', 'indexnow', 'ai_visits', 'disable_comments', 'forms_where_used', 'sitemap_no_xsl', 'img_dimensions', 'watchdog', 'js_errors', 'self_heal', 'link_phones', 'hide_contacts', 'hide_placeholders', 'delay_third', 'defer_js', 'lazy_iframes', 'async_css', 'local_gfonts', 'unused_icons', 'disable_emojis', 'disable_embeds', 'dashicons_frontend', 'heartbeat', 'limit_revisions', 'disable_self_pings', 'lcp_preload', 'preconnect', 'gtm', 'webp_upload', 'resize_upload', 'robots_txt', 'seo_meta', 'sitemap_hide_users', 'sitemap_hide_templates', 'schema', 'llms_txt', 'remove_generator', 'disable_xmlrpc', 'block_user_enum', 'disallow_file_edit' );
+		return array( 'rum', 'lcp_auto', 'ai_no_train', 'wc_fragments', 'indexnow', 'ai_visits', 'disable_comments', 'forms_where_used', 'sitemap_no_xsl', 'img_dimensions', 'watchdog', 'js_errors', 'self_heal', 'link_phones', 'hide_contacts', 'hide_placeholders', 'delay_third', 'defer_js', 'lazy_iframes', 'async_css', 'local_gfonts', 'unused_icons', 'disable_emojis', 'disable_embeds', 'dashicons_frontend', 'heartbeat', 'limit_revisions', 'disable_self_pings', 'lcp_preload', 'preconnect', 'gtm', 'webp_upload', 'resize_upload', 'robots_txt', 'seo_meta', 'sitemap_hide_users', 'sitemap_hide_templates', 'schema', 'llms_txt', 'remove_generator', 'disable_xmlrpc', 'block_user_enum', 'disallow_file_edit' );
 	}
 
 	/**

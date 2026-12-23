@@ -890,8 +890,8 @@ class OPRO_Onboarding {
 				),
 				array(
 					'el'    => '.opro-tabs',
-					'title' => __( 'Las pestañas', 'optimizador-pro' ),
-					'text'  => __( 'Cada pestaña es una herramienta: Auditoría, Plan, Páginas, Arreglos automáticos, Seguridad, PageSpeed y configuración. Cada una tiene su propio recorrido la primera vez que la abrís.', 'optimizador-pro' ),
+					'title' => __( 'Las secciones', 'optimizador-pro' ),
+					'text'  => __( 'El menú está ordenado por tema: Inicio, Velocidad, Google e IA, Seguridad, Medición y Herramientas. Debajo aparecen las pantallas de cada tema, y a la derecha hay un buscador de funciones. Cada pantalla tiene su propio recorrido la primera vez que la abrís.', 'optimizador-pro' ),
 				),
 				array(
 					'el'    => '.opro-ob-progress',

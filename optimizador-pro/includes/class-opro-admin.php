@@ -1207,6 +1207,70 @@ class OPRO_Admin {
 	}
 
 	/**
+	 * Secciones del menú (v2.14). Cada pestaña de siempre está en una, con la misma dirección.
+	 *
+	 * @return array clave => [ nombre, pestañas ]
+	 */
+	private static function sections() {
+		return array(
+			'inicio'    => array( __( 'Inicio', 'optimizador-pro' ), array( 'piloto', 'inicio', 'panel', 'plan', 'asistente' ) ),
+			'velocidad' => array( __( 'Velocidad', 'optimizador-pro' ), array( 'optimizaciones', 'cache', 'imagenes', 'peso', 'pagespeed' ) ),
+			'google'    => array( __( 'Google e IA', 'optimizador-pro' ), array( 'visibilidad', 'seo', 'paginas', 'aeo', 'crecer', 'redirecciones' ) ),
+			'seguridad' => array( __( 'Seguridad', 'optimizador-pro' ), array( 'proteccion', 'seguridad', 'registros' ) ),
+			'medicion'  => array( __( 'Medición', 'optimizador-pro' ), array( 'medicion' ) ),
+			'mas'       => array( __( 'Herramientas', 'optimizador-pro' ), array( 'aplicar', 'codigo', 'ajustes' ) ),
+		);
+	}
+
+	/**
+	 * Buscador: qué se puede hacer y dónde está (v2.14).
+	 *
+	 * @param array $tabs Pestañas permitidas.
+	 * @return array [ texto, dirección ]
+	 */
+	private static function finder( $tabs ) {
+		$x = array();
+		foreach ( $tabs as $k => $l ) {
+			$x[] = array( $l, $k, '' );
+		}
+		$x = array_merge(
+			$x,
+			array(
+				array( __( 'Actualizar plugins y temas con red de seguridad', 'optimizador-pro' ), 'proteccion', 'opro-pr-updates' ),
+				array( __( 'Copias de seguridad', 'optimizador-pro' ), 'proteccion', 'opro-pr-backup' ),
+				array( __( 'Copias fuera del servidor (GitHub, S3) y restaurar', 'optimizador-pro' ), 'proteccion', 'opro-pr-remote' ),
+				array( __( 'Firewall y límite de pedidos', 'optimizador-pro' ), 'proteccion', 'opro-pr-fw' ),
+				array( __( 'Antispam de formularios y comentarios', 'optimizador-pro' ), 'proteccion', 'opro-pr-spam' ),
+				array( __( 'Correos que envía el sitio', 'optimizador-pro' ), 'proteccion', 'opro-pr-mail' ),
+				array( __( 'Encabezados de seguridad y HSTS', 'optimizador-pro' ), 'proteccion', 'opro-pr-headers' ),
+				array( __( 'Vulnerabilidades de plugins', 'optimizador-pro' ), 'proteccion', 'opro-pr-vuln' ),
+				array( __( 'Correo del dominio: SPF, DKIM y DMARC', 'optimizador-pro' ), 'proteccion', 'opro-pr-domain' ),
+				array( __( 'Límite de intentos, dos pasos y dirección de ingreso', 'optimizador-pro' ), 'seguridad', 'opro-login' ),
+				array( __( 'Escáner de virus y código malicioso', 'optimizador-pro' ), 'seguridad', 'opro-scanner' ),
+				array( __( 'Comparar archivos con los originales', 'optimizador-pro' ), 'seguridad', 'opro-integrity' ),
+				array( __( 'Quién ingresó: registro de actividad', 'optimizador-pro' ), 'seguridad', 'opro-activity' ),
+				array( __( 'Complementos por página: no cargar un plugin donde no se usa', 'optimizador-pro' ), 'peso', 'opro-assets' ),
+				array( __( 'Velocidad de visitantes reales', 'optimizador-pro' ), 'pagespeed', 'opro-rum-card' ),
+				array( __( 'Imágenes WebP y AVIF', 'optimizador-pro' ), 'imagenes', '' ),
+				array( __( 'Google Analytics, Meta y Tag Manager', 'optimizador-pro' ), 'medicion', '' ),
+				array( __( 'Deshacer un cambio: historial', 'optimizador-pro' ), 'aplicar', '' ),
+				array( __( 'Bots de IA: ChatGPT, Claude, Gemini', 'optimizador-pro' ), 'visibilidad', '' ),
+			)
+		);
+		foreach ( OPRO_Settings::toggles() as $t ) {
+			$x[] = array( $t['label'], 'optimizaciones', '' );
+		}
+		$out  = array();
+		$base = admin_url( 'admin.php?page=' . self::SLUG . '&tab=' );
+		foreach ( $x as $i ) {
+			if ( isset( $tabs[ $i[1] ] ) ) {
+				$out[] = array( wp_strip_all_tags( $i[0] ), $base . $i[1] . ( $i[2] ? '#' . $i[2] : '' ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Pasos de Primeros pasos (calculados una vez por carga).
 	 *
 	 * @return array
@@ -1274,14 +1338,26 @@ class OPRO_Admin {
 		}
 		$expert = self::is_expert();
 		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'registros', 'medicion', 'ajustes' );
-		echo '<nav class="nav-tab-wrapper opro-tabs">';
-		foreach ( $tabs as $key => $label ) {
-			if ( ! $expert && ! in_array( $key, $simple, true ) && $tab !== $key ) {
-				continue; // Modo simple: solo lo esencial (la pestaña abierta por un enlace se muestra igual).
+		$shown  = array();
+		$here   = '';
+		foreach ( self::sections() as $sk => $sec ) {
+			foreach ( $sec[1] as $key ) {
+				// Modo simple: solo lo esencial (la pestaña abierta por un enlace se muestra igual).
+				if ( isset( $tabs[ $key ] ) && ( $expert || in_array( $key, $simple, true ) || $tab === $key ) ) {
+					$shown[ $sk ][] = $key;
+					$here           = $tab === $key ? $sk : $here;
+				}
 			}
-			$url = add_query_arg( array( 'page' => self::SLUG, 'tab' => $key ), admin_url( 'admin.php' ) );
-			$badge = ( 'piloto' === $key && class_exists( 'OPRO_Pilot' ) ) ? OPRO_Pilot::count() : 0;
-			echo '<a href="' . esc_url( $url ) . '" class="nav-tab' . ( $tab === $key ? ' nav-tab-active' : '' ) . '">' . esc_html( $label ) . ( $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
+		}
+		$badge = OPRO_Pilot::count();
+		$link  = function ( $key ) {
+			return add_query_arg( array( 'page' => self::SLUG, 'tab' => $key ), admin_url( 'admin.php' ) );
+		};
+		echo '<nav class="nav-tab-wrapper opro-tabs" aria-label="' . esc_attr__( 'Secciones', 'optimizador-pro' ) . '">';
+		foreach ( self::sections() as $sk => $sec ) {
+			if ( ! empty( $shown[ $sk ] ) ) {
+				echo '<a href="' . esc_url( $link( $shown[ $sk ][0] ) ) . '" class="nav-tab' . ( $here === $sk ? ' nav-tab-active' : '' ) . '"' . ( $here === $sk ? ' aria-current="true"' : '' ) . '>' . esc_html( $sec[0] ) . ( 'inicio' === $sk && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
+			}
 		}
 		$mode_url = add_query_arg(
 			array(
@@ -1292,8 +1368,16 @@ class OPRO_Admin {
 			),
 			admin_url( 'admin.php' )
 		);
-		echo '<a href="' . esc_url( $mode_url ) . '" class="nav-tab opro-mode-link" style="float:right;font-weight:400">' . esc_html( $expert ? __( 'Modo simple', 'optimizador-pro' ) : __( 'Modo experto (todas las pestañas)', 'optimizador-pro' ) ) . '</a>';
-		echo '</nav>';
+		echo '<a href="' . esc_url( $mode_url ) . '" class="nav-tab opro-mode-link" style="float:right;font-weight:400">' . esc_html( $expert ? __( 'Modo simple', 'optimizador-pro' ) : __( 'Modo experto (ver todo)', 'optimizador-pro' ) ) . '</a>';
+		echo '</nav><div class="opro-subbar">';
+		if ( $here && count( $shown[ $here ] ) > 1 ) {
+			echo '<nav class="opro-subtabs" aria-label="' . esc_attr( self::sections()[ $here ][0] ) . '">';
+			foreach ( $shown[ $here ] as $key ) {
+				echo '<a href="' . esc_url( $link( $key ) ) . '"' . ( $tab === $key ? ' class="is-active" aria-current="page"' : '' ) . '>' . esc_html( $tabs[ $key ] ) . ( 'piloto' === $key && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
+			}
+			echo '</nav>';
+		}
+		echo '<div class="opro-finder"><label class="screen-reader-text" for="opro-find">' . esc_html__( 'Buscar una función', 'optimizador-pro' ) . '</label><input type="search" id="opro-find" placeholder="' . esc_attr__( 'Buscar una función…', 'optimizador-pro' ) . '" autocomplete="off" data-items="' . esc_attr( wp_json_encode( self::finder( $tabs ) ) ) . '" /><ul id="opro-find-list" hidden></ul></div></div>';
 		echo '<div id="opro-toast" class="opro-toast" role="status" aria-live="polite"></div>';
 
 		switch ( $tab ) {
@@ -2008,6 +2092,34 @@ class OPRO_Admin {
 			case 'jserr_clear':
 				OPRO_JsErrors::clear();
 				$r = array( 'changed' => array( __( 'Registro borrado.', 'optimizador-pro' ) ) );
+				break;
+			case 'rum_on': // v2.14.
+			case 'rum_off':
+				if ( 'rum_on' === $op ) {
+					$r = self::enable_fix( 'rum' );
+				} else {
+					$r = OPRO_Settings::set_toggle( 'rum', false );
+				}
+				OPRO_Cache::purge_all();
+				$r = is_wp_error( $r ) ? $r : array( 'changed' => array( 'rum_on' === $op ? __( 'Midiendo desde ahora. En unos días vas a ver los primeros resultados.', 'optimizador-pro' ) : __( 'Se dejó de medir. Lo guardado no se borra.', 'optimizador-pro' ) ) );
+				break;
+			case 'rum_clear':
+				delete_option( OPRO_RUM::OPTION );
+				$r = array( 'changed' => array( __( 'Listo, se empieza de cero.', 'optimizador-pro' ) ) );
+				break;
+			case 'as_test':
+				$r = OPRO_Assets::save_test( $id );
+				/* translators: %d: rules */
+				$r = is_wp_error( $r ) ? $r : array( 'changed' => array( sprintf( __( 'En prueba: %d. Abrí esas páginas con tu sesión iniciada y probá todo antes de publicar.', 'optimizador-pro' ), $r ) ) );
+				break;
+			case 'as_publish':
+				$r = OPRO_Assets::publish();
+				/* translators: %d: rules */
+				$r = is_wp_error( $r ) ? $r : array( 'changed' => array( sprintf( __( 'Publicado: %d reglas. Se vació la caché.', 'optimizador-pro' ), $r ) ) );
+				break;
+			case 'as_discard':
+				OPRO_Assets::discard();
+				$r = array( 'changed' => array( __( 'Prueba descartada.', 'optimizador-pro' ) ) );
 				break;
 			default:
 				if ( 0 === strpos( $op, 'avif_' ) ) {
@@ -2767,6 +2879,7 @@ class OPRO_Admin {
 			echo '<tr><td><a href="' . esc_url( $p['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $p['label'] ) . '</a></td><td>' . esc_html( self::sz( $p['gz'] ) ) . '</td><td>' . esc_html( self::sz( $p['css'] ) ) . '</td><td>' . esc_html( self::sz( $p['js'] ) ) . '</td></tr>';
 		}
 		echo '</tbody></table><p class="opro-muted">' . esc_html__( 'Referencia: una página bien optimizada descarga menos de 300 KB de CSS + JS comprimidos.', 'optimizador-pro' ) . '</p></div>';
+		OPRO_Assets::render();
 		self::render_widgets();
 
 		if ( $w['snippets'] ) {
@@ -4339,6 +4452,7 @@ class OPRO_Admin {
 			</div>
 		</div>
 		<div id="opro-progress" class="opro-progress" role="status" aria-live="polite" hidden><span class="spinner is-active"></span><span class="opro-progress-text"></span></div>
+		<?php OPRO_RUM::render(); ?>
 		<div class="opro-psi-grid">
 		<?php
 		foreach ( array( 'mobile' => __( 'Móvil', 'optimizador-pro' ), 'desktop' => __( 'Escritorio', 'optimizador-pro' ) ) as $key => $title ) {

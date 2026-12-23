@@ -3,7 +3,19 @@
 .opro-title { display: flex; align-items: center; gap: 8px; }
 .opro-title .dashicons { font-size: 28px; width: 28px; height: 28px; color: #2271b1; }
 .opro-version { font-size: 12px; color: var(--opro-muted); font-weight: 400; }
-.opro-tabs { margin-bottom: 16px; }
+.opro-tabs { margin-bottom: 0; }
+.opro-subbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 8px 0; border-bottom: 1px solid var(--opro-border); }
+.opro-subtabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.opro-subtabs a { padding: 6px 12px; border-radius: 6px; text-decoration: none; color: #50575e; font-weight: 500; }
+.opro-subtabs a:hover, .opro-subtabs a:focus { background: #fff; color: #1d2327; }
+.opro-subtabs a.is-active { background: #fff; color: #1d2327; font-weight: 600; box-shadow: inset 0 0 0 1px var(--opro-border); }
+.opro-finder { position: relative; margin-left: auto; width: 260px; max-width: 100%; }
+.opro-finder input { width: 100%; }
+#opro-find-list { position: absolute; right: 0; left: 0; min-width: 260px; z-index: 50; margin: 4px 0 0; padding: 4px; background: #fff; border: 1px solid var(--opro-border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); max-height: 340px; overflow: auto; }
+#opro-find-list li { margin: 0; }
+#opro-find-list a { display: block; padding: 7px 10px; border-radius: 5px; text-decoration: none; color: #1d2327; }
+#opro-find-list a:hover, #opro-find-list a:focus { background: var(--opro-info-bg); outline: none; }
+@media (max-width: 782px) { .opro-finder { width: 100%; } }
 .opro-muted { color: var(--opro-muted); }
 .opro-intro { font-size: 14px; max-width: 820px; }
 .opro-hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: #fff; border: 1px solid var(--opro-border); border-radius: 8px; padding: 20px 24px; margin: 16px 0; flex-wrap: wrap; }

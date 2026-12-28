@@ -4,6 +4,7 @@
 C="$SITIO/wp-content"; U="$C/uploads"; R=""; [ "$(id -u)" = 0 ] || R=sudo
 PV="$(w eval 'echo OPRO_Security::storage_dir();')"; BK="$(w eval 'echo OPRO_Backup::dir();')"
 w eval 'wp_clear_scheduled_hook("opro_space_step"); OPRO_Backup::cancel(); foreach(OPRO_Backup::all() as $b) OPRO_Backup::delete($b["id"]); delete_option("opro_remote_job"); delete_option("opro_safeup_live");'
+rm -f "$BK"/*.gz "$BK"/*.zip "$BK"/*.txt # Restos de las pruebas anteriores.
 medir() { w eval 'wp_set_current_user(1); OPRO_Space::start(); do{$r=OPRO_Space::step();}while(!is_wp_error($r)&&empty($r["done"]));'; }
 borrar() { w eval 'wp_set_current_user(1); OPRO_Space::begin(); do{$r=OPRO_Space::clean("'"$1"'");}while(!is_wp_error($r)&&empty($r["done"])); echo is_wp_error($r)?"no":"si";'; }
 

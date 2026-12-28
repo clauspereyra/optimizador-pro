@@ -638,7 +638,7 @@
 			if (op === 'watchdog') { progress(OPRO.i18n.asWatch); }
 			if (op === 'psi') { progress(OPRO.i18n.asPsi); }
 			if (op === 'heavy3p') { progress(OPRO.i18n.as3p); }
-			if (['trk_dedupe', 'url_fix', 'url_scan', 'trk_auto', 'trk_redetect', 'sk_off', 'capi_test', 'g_refresh', 'heal_run', 'phish_scan', 'domain', 'gsb', 'fw_test', 'headers_on', 'headers_off', 'headers_check', 'dns_check', 'dns_accept', 'phish_quar', 'cu_check', 'cu_lock', 'su_back'].indexOf(op) > -1) { progress(OPRO.i18n.prBusy); }
+			if (['trk_dedupe', 'url_fix', 'url_scan', 'trk_auto', 'trk_redetect', 'sk_off', 'capi_test', 'g_refresh', 'heal_run', 'phish_scan', 'domain', 'gsb', 'fw_test', 'headers_on', 'headers_off', 'headers_check', 'dns_check', 'dns_accept', 'phish_quar', 'cu_check', 'db_scan', 'cu_lock', 'su_back'].indexOf(op) > -1) { progress(OPRO.i18n.prBusy); }
 			post('opro_assist', { op: op, id: b.getAttribute('data-id') || '' }).then(function (r) {
 				progress(false);
 				var msg = OPRO.i18n.applyDone;

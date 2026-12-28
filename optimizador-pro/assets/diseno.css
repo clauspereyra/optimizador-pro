@@ -214,3 +214,10 @@ button.opro-score:hover { box-shadow: 0 0 0 2px var(--opro-accent); }
 
 /* v2.17: espacio */
 .opro-sp-fill { background: var(--opro-accent); }
+
+/* v2.18: base de datos. En el celular los números van en renglón, con su título. */
+@media (max-width: 782px) {
+	#opro-db-tables tr { display: flex; flex-wrap: wrap; gap: 0 18px; }
+	#opro-db-tables td:first-child { flex: 0 0 100%; }
+	#opro-db-tables td[data-t]::before { content: attr(data-t) " "; color: var(--opro-muted); }
+}

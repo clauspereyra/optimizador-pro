@@ -1320,4 +1320,46 @@
 		});
 		document.addEventListener('click', function (e) { if (!e.target.closest('.opro-finder')) { close(); } });
 	}
+
+	/* v2.15: filtro de interruptores y cambios sin guardar. */
+	var tf = document.getElementById('opro-tfilter');
+	if (tf) {
+		var tq = document.getElementById('opro-tfilter-q'), show = 'all';
+		var tnone = tf.querySelector('.opro-tfilter-none'), tsave = document.querySelector('.opro-savebar');
+		var tcards = Array.prototype.slice.call(document.querySelectorAll('.opro-tgroup .opro-toggle'));
+		var flat = function (t) { return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+		var tfilter = function () {
+			var words = flat(tq.value).split(/\s+/).filter(Boolean), any = false, on = words.length || show !== 'all';
+			tcards.forEach(function (c) {
+				var ck = c.querySelector('input').checked, txt = flat(c.textContent);
+				c.hidden = !((show === 'all' || (show === 'on') === ck) && words.every(function (w) { return txt.indexOf(w) > -1; }));
+				any = any || !c.hidden;
+			});
+			document.querySelectorAll('.opro-tgroup').forEach(function (g) {
+				g.classList.toggle('is-filtered', !!on);
+				g.hidden = !!on && !g.querySelector('.opro-toggle:not([hidden])');
+			});
+			tnone.hidden = any;
+		};
+		var tcount = function () {
+			var on = tcards.filter(function (c) { return c.querySelector('input').checked; }).length;
+			var ch = tcards.filter(function (c) { var i = c.querySelector('input'); return i.checked !== i.defaultChecked; }).length;
+			var n = { all: tcards.length, on: on, off: tcards.length - on }, tx = tsave.querySelector('.opro-savebar-text');
+			tf.querySelectorAll('[data-show]').forEach(function (b) { b.querySelector('span').textContent = n[b.getAttribute('data-show')]; });
+			tsave.classList.toggle('has-changes', ch > 0);
+			tx.textContent = ch ? (ch === 1 ? tx.getAttribute('data-one') : tx.getAttribute('data-many').replace('%d', ch)) : '';
+		};
+		tf.hidden = false;
+		tq.addEventListener('input', tfilter);
+		tq.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+		tf.querySelectorAll('[data-show]').forEach(function (b) {
+			b.addEventListener('click', function () {
+				show = b.getAttribute('data-show');
+				tf.querySelectorAll('[data-show]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+				tfilter();
+			});
+		});
+		tcards.forEach(function (c) { c.querySelector('input').addEventListener('change', tcount); });
+		tcount();
+	}
 })();

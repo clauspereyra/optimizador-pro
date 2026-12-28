@@ -90,6 +90,7 @@ class OPRO_Admin {
 			return;
 		}
 		wp_enqueue_style( 'opro-admin', OPRO_URL . 'assets/admin.css', array(), OPRO_VERSION );
+		wp_enqueue_style( 'opro-diseno', OPRO_URL . 'assets/diseno.css', array( 'opro-admin' ), OPRO_VERSION );
 		wp_enqueue_script( 'opro-admin', OPRO_URL . 'assets/admin.js', array(), OPRO_VERSION, true );
 		wp_enqueue_script( 'opro-tour', OPRO_URL . 'assets/tour.js', array(), OPRO_VERSION, true );
 		$tab   = self::current_tab();
@@ -1257,8 +1258,8 @@ class OPRO_Admin {
 				array( __( 'Bots de IA: ChatGPT, Claude, Gemini', 'optimizador-pro' ), 'visibilidad', '' ),
 			)
 		);
-		foreach ( OPRO_Settings::toggles() as $t ) {
-			$x[] = array( $t['label'], 'optimizaciones', '' );
+		foreach ( OPRO_Settings::toggles() as $k => $t ) {
+			$x[] = array( $t['label'], 'optimizaciones', 'opro-t-' . $k );
 		}
 		$out  = array();
 		$base = admin_url( 'admin.php?page=' . self::SLUG . '&tab=' );
@@ -1318,8 +1319,19 @@ class OPRO_Admin {
 		$tabs = self::tabs();
 		$tab  = self::current_tab();
 		echo '<div class="wrap opro-wrap">';
-		echo '<h1 class="opro-title"><span class="dashicons dashicons-performance"></span> ' . esc_html__( 'Optimizador Pro', 'optimizador-pro' ) . ' <span class="opro-version">v' . esc_html( OPRO_VERSION ) . '</span>';
-		echo ' <button type="button" class="button opro-tour-btn" id="opro-tour-btn"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span> ' . esc_html__( 'Ver recorrido', 'optimizador-pro' ) . '</button></h1>';
+		$expert = self::is_expert();
+		$mode   = function ( $to ) use ( $expert, $tab ) {
+			return add_query_arg(
+				array(
+					'page'      => self::SLUG,
+					'tab'       => $expert && 'simple' === $to ? 'piloto' : $tab,
+					'opro_mode' => $to,
+					'_wpnonce'  => wp_create_nonce( 'opro_mode' ),
+				),
+				admin_url( 'admin.php' )
+			);
+		};
+		OPRO_UI::header( $expert, $mode( 'simple' ), $mode( 'expert' ), OPRO_Onboarding::tab_url( 'panel' ) );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( isset( $_GET['updated'] ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Cambios guardados. Si usás caché, ya se purgó. Volvé a analizar para ver el efecto.', 'optimizador-pro' ) . '</p></div>';
@@ -1336,7 +1348,6 @@ class OPRO_Admin {
 			delete_transient( $notice_key );
 			echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $notice ) . '</p></div>';
 		}
-		$expert = self::is_expert();
 		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'registros', 'medicion', 'ajustes' );
 		$shown  = array();
 		$here   = '';
@@ -1353,27 +1364,19 @@ class OPRO_Admin {
 		$link  = function ( $key ) {
 			return add_query_arg( array( 'page' => self::SLUG, 'tab' => $key ), admin_url( 'admin.php' ) );
 		};
-		echo '<nav class="nav-tab-wrapper opro-tabs" aria-label="' . esc_attr__( 'Secciones', 'optimizador-pro' ) . '">';
+		echo '<nav class="opro-tabs" aria-label="' . esc_attr__( 'Secciones', 'optimizador-pro' ) . '">';
 		foreach ( self::sections() as $sk => $sec ) {
 			if ( ! empty( $shown[ $sk ] ) ) {
-				echo '<a href="' . esc_url( $link( $shown[ $sk ][0] ) ) . '" class="nav-tab' . ( $here === $sk ? ' nav-tab-active' : '' ) . '"' . ( $here === $sk ? ' aria-current="true"' : '' ) . '>' . esc_html( $sec[0] ) . ( 'inicio' === $sk && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- OPRO_UI::icon() devuelve SVG fijo.
+				echo '<a href="' . esc_url( $link( $shown[ $sk ][0] ) ) . '"' . ( $here === $sk ? ' class="is-active" aria-current="true"' : '' ) . '>' . OPRO_UI::icon( OPRO_UI::section_icon( $sk ) ) . esc_html( $sec[0] ) . ( 'inicio' === $sk && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
 			}
 		}
-		$mode_url = add_query_arg(
-			array(
-				'page'      => self::SLUG,
-				'tab'       => $expert ? 'piloto' : $tab,
-				'opro_mode' => $expert ? 'simple' : 'expert',
-				'_wpnonce'  => wp_create_nonce( 'opro_mode' ),
-			),
-			admin_url( 'admin.php' )
-		);
-		echo '<a href="' . esc_url( $mode_url ) . '" class="nav-tab opro-mode-link" style="float:right;font-weight:400">' . esc_html( $expert ? __( 'Modo simple', 'optimizador-pro' ) : __( 'Modo experto (ver todo)', 'optimizador-pro' ) ) . '</a>';
 		echo '</nav><div class="opro-subbar">';
 		if ( $here && count( $shown[ $here ] ) > 1 ) {
 			echo '<nav class="opro-subtabs" aria-label="' . esc_attr( self::sections()[ $here ][0] ) . '">';
 			foreach ( $shown[ $here ] as $key ) {
-				echo '<a href="' . esc_url( $link( $key ) ) . '"' . ( $tab === $key ? ' class="is-active" aria-current="page"' : '' ) . '>' . esc_html( $tabs[ $key ] ) . ( 'piloto' === $key && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- OPRO_UI::icon() devuelve SVG fijo.
+				echo '<a href="' . esc_url( $link( $key ) ) . '"' . ( $tab === $key ? ' class="is-active" aria-current="page"' : '' ) . '>' . OPRO_UI::icon( $key ) . esc_html( $tabs[ $key ] ) . ( 'piloto' === $key && $badge ? ' <span class="opro-count">' . (int) $badge . '</span>' : '' ) . '</a>';
 			}
 			echo '</nav>';
 		}
@@ -4533,7 +4536,7 @@ class OPRO_Admin {
 		echo '<div class="opro-card opro-test-card' . ( $test ? ' is-on' : '' ) . '" id="opro-test">';
 		if ( $test ) {
 			$diff = OPRO_Settings::test_diff();
-			echo '<h2>🧪 ' . esc_html__( 'Modo prueba activo', 'optimizador-pro' ) . '</h2><p>' . esc_html__( 'Los interruptores que cambies se aplican solo a vos (administradores con la sesión iniciada). Los visitantes siguen viendo lo publicado. Abrí el sitio en otra pestaña, revisá que todo funcione y después aplicalo a todos.', 'optimizador-pro' ) . '</p>';
+			echo '<h2>' . OPRO_UI::icon( 'prueba' ) . esc_html__( 'Modo prueba activo', 'optimizador-pro' ) . '</h2><p>' . esc_html__( 'Los interruptores que cambies se aplican solo a vos (administradores con la sesión iniciada). Los visitantes siguen viendo lo publicado. Abrí el sitio en otra pestaña, revisá que todo funcione y después aplicalo a todos.', 'optimizador-pro' ) . '</p>';
 			if ( $diff ) {
 				echo '<ul class="opro-list">';
 				foreach ( $diff as $k => $v ) {
@@ -4549,18 +4552,25 @@ class OPRO_Admin {
 		}
 		echo '</div>';
 		self::form_open( 'optimizaciones' );
+		$on = count( array_filter( array_intersect_key( $optv, $toggles ) ) );
+		echo '<div class="opro-tfilter" id="opro-tfilter" hidden><label class="screen-reader-text" for="opro-tfilter-q">' . esc_html__( 'Filtrar interruptores por nombre', 'optimizador-pro' ) . '</label><input type="search" id="opro-tfilter-q" placeholder="' . esc_attr__( 'Filtrar por nombre…', 'optimizador-pro' ) . '" autocomplete="off" />';
+		echo '<div class="opro-seg" role="group" aria-label="' . esc_attr__( 'Mostrar', 'optimizador-pro' ) . '"><button type="button" data-show="all" aria-pressed="true">' . esc_html__( 'Todos', 'optimizador-pro' ) . ' <span>' . count( $toggles ) . '</span></button><button type="button" data-show="on" aria-pressed="false">' . esc_html__( 'Encendidos', 'optimizador-pro' ) . ' <span>' . (int) $on . '</span></button><button type="button" data-show="off" aria-pressed="false">' . esc_html__( 'Apagados', 'optimizador-pro' ) . ' <span>' . ( count( $toggles ) - (int) $on ) . '</span></button></div>';
+		echo '<p class="opro-tfilter-none" role="status" hidden>' . esc_html__( 'Ningún interruptor coincide con el filtro.', 'optimizador-pro' ) . '</p></div>';
 		foreach ( $groups as $g => $title ) {
-			echo '<div class="opro-card"><h2>' . esc_html( $title ) . '</h2>';
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- OPRO_UI::icon() devuelve SVG fijo.
+			echo '<div class="opro-card opro-tgroup"><h2>' . OPRO_UI::icon( 'g_' . $g ) . esc_html( $title ) . '</h2><div class="opro-toggles">';
 			foreach ( $toggles as $key => $t ) {
 				if ( $t['group'] !== $g ) {
 					continue;
 				}
 				$id = 'opro_opt_' . $key;
-				echo '<div class="opro-toggle">';
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- OPRO_UI::icon() devuelve SVG fijo.
+				echo '<div class="opro-toggle" id="opro-t-' . esc_attr( $key ) . '"><span class="opro-toggle-ico">' . OPRO_UI::icon( $key ) . '</span>';
+				echo '<div class="opro-toggle-body"><label for="' . esc_attr( $id ) . '"><strong>' . esc_html( $t['label'] ) . '</strong></label> <span class="opro-risk risk-' . esc_attr( $t['risk'] ) . '">' . esc_html__( 'riesgo', 'optimizador-pro' ) . ' ' . esc_html( $t['risk'] ) . '</span><p class="opro-muted">' . esc_html( $t['desc'] ) . '</p></div>';
 				echo '<label class="opro-switch" for="' . esc_attr( $id ) . '"><input type="checkbox" id="' . esc_attr( $id ) . '" name="opt[' . esc_attr( $key ) . ']" value="1"' . checked( ! empty( $optv[ $key ] ), true, false ) . ' /><span class="opro-slider" aria-hidden="true"></span></label>';
-				echo '<div><label for="' . esc_attr( $id ) . '"><strong>' . esc_html( $t['label'] ) . '</strong></label> <span class="opro-risk risk-' . esc_attr( $t['risk'] ) . '">' . esc_html__( 'riesgo', 'optimizador-pro' ) . ' ' . esc_html( $t['risk'] ) . '</span><p class="opro-muted">' . esc_html( $t['desc'] ) . '</p></div>';
 				echo '</div>';
 			}
+			echo '</div>';
 			if ( 'imagenes' === $g ) {
 				self::render_webp();
 				echo '<div class="opro-fields">';
@@ -4594,7 +4604,9 @@ class OPRO_Admin {
 			}
 			echo '</div>';
 		}
+		echo '<div class="opro-savebar"><span class="opro-savebar-text" role="status" data-one="' . esc_attr__( '1 cambio sin guardar', 'optimizador-pro' ) . '" data-many="' . esc_attr__( '%d cambios sin guardar', 'optimizador-pro' ) . '"></span>';
 		submit_button( __( 'Guardar optimizaciones', 'optimizador-pro' ) );
+		echo '</div>';
 		echo '</form>';
 	}
 

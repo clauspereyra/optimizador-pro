@@ -78,7 +78,7 @@ class OPRO_Admin_Measure {
 	 * @param string $color  Color.
 	 * @return string
 	 */
-	private static function chart( $points, $labels, $color = '#2271b1' ) {
+	private static function chart( $points, $labels, $color = '#2f4bdb' ) {
 		$n = count( $points );
 		if ( $n < 2 ) {
 			return '';

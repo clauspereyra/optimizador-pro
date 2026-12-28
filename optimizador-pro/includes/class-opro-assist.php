@@ -1683,12 +1683,12 @@ class OPRO_Assist {
 			$y    = round( 10 + ( 100 - $g ) * ( $hh - 30 ) / 100 );
 			$svg .= '<line x1="30" x2="' . ( $w - 10 ) . '" y1="' . $y . '" y2="' . $y . '" stroke="#dcdcde" stroke-dasharray="4 4"/><text x="2" y="' . ( $y + 4 ) . '" font-size="11" fill="#646970">' . $g . '</text>';
 		}
-		$svg .= '<polyline fill="none" stroke="#2271b1" stroke-width="2.5" points="' . esc_attr( $pts( 'm' ) ) . '"/>';
+		$svg .= '<polyline fill="none" stroke="#2f4bdb" stroke-width="2.5" points="' . esc_attr( $pts( 'm' ) ) . '"/>';
 		$svg .= '<polyline fill="none" stroke="#00a32a" stroke-width="2.5" points="' . esc_attr( $pts( 'd' ) ) . '"/>';
 		$first = reset( $h );
 		$last  = end( $h );
 		$svg  .= '<text x="30" y="' . ( $hh - 4 ) . '" font-size="11" fill="#646970">' . esc_html( wp_date( 'd/m', $first['time'] ) ) . '</text><text x="' . ( $w - 50 ) . '" y="' . ( $hh - 4 ) . '" font-size="11" fill="#646970">' . esc_html( wp_date( 'd/m', $last['time'] ) ) . '</text></svg>';
-		return $svg . '<p class="opro-muted"><span style="color:#2271b1">■</span> ' . esc_html__( 'Celular', 'optimizador-pro' ) . ' &nbsp; <span style="color:#00a32a">■</span> ' . esc_html__( 'Computadora', 'optimizador-pro' ) . '</p>';
+		return $svg . '<p class="opro-muted"><span style="color:#2f4bdb">■</span> ' . esc_html__( 'Celular', 'optimizador-pro' ) . ' &nbsp; <span style="color:#00a32a">■</span> ' . esc_html__( 'Computadora', 'optimizador-pro' ) . '</p>';
 	}
 
 	/**

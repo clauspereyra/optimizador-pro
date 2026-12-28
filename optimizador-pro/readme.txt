@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.14.0
+Stable tag: 2.15.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,12 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.15.0 =
+* Nuevo diseño del panel: encabezado con el puntaje general del sitio, menú con íconos, tarjetas más claras y las opciones sí/no como interruptores en todas las pantallas. La tipografía y los íconos vienen con el plugin (no se piden a ningún servicio externo) y solo se cargan en esta pantalla.
+* Nuevo: en Optimizaciones se filtra por nombre y por encendidos o apagados, y el botón Guardar queda siempre a la vista con la cantidad de cambios sin guardar.
+* Mejora: el buscador de funciones lleva al interruptor exacto.
+* Mejora: en el celular se ven las 6 secciones juntas y las tablas anchas ya no se salen de la pantalla.
 
 = 2.14.0 =
 * Nuevo: "Velocidad de tus visitantes reales" en PageSpeed. Mide LCP, INP y CLS en el navegador de cada persona, muestra por qué páginas conviene empezar y qué plugin traba la página al tocarla. Sin cookies ni datos personales. Viene apagado.

@@ -703,6 +703,10 @@ class OPRO_Updates {
 		foreach ( array( 'file', 'misc', 'class-wp-upgrader', 'update' ) as $f ) {
 			require_once ABSPATH . 'wp-admin/includes/' . $f . '.php';
 		}
+		$room = OPRO_Space::room( 60 );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
 		$from   = get_bloginfo( 'version' );
 		$before = OPRO_Safeup::photo();
 		$up     = new Core_Upgrader( new Automatic_Upgrader_Skin() );

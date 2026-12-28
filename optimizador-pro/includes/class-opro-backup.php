@@ -37,6 +37,7 @@ class OPRO_Backup {
 				'keep_files'      => 2,
 				'include_plugins' => 1,
 				'email_db'        => 0,
+				'lean'            => 0, // v2.17: con la copia completa ya afuera, no guardar la de acá.
 			),
 			is_array( $c ) ? $c : array()
 		);
@@ -50,7 +51,7 @@ class OPRO_Backup {
 	 */
 	public static function save_config( $in ) {
 		$c = self::config();
-		foreach ( array( 'db_daily', 'files_weekly', 'include_plugins', 'email_db' ) as $k ) {
+		foreach ( array( 'db_daily', 'files_weekly', 'include_plugins', 'email_db', 'lean' ) as $k ) {
 			if ( isset( $in[ $k ] ) ) {
 				$c[ $k ] = $in[ $k ] ? 1 : 0;
 			}
@@ -197,6 +198,21 @@ class OPRO_Backup {
 		if ( 'full' === $kind && ! class_exists( 'ZipArchive' ) ) {
 			return new WP_Error( 'opro_bk', __( 'El hosting no tiene la extensión ZIP de PHP: solo se puede copiar la base de datos.', 'optimizador-pro' ) );
 		}
+		// v2.17: disk_free_space() ve el disco del servidor, no la cuota de la cuenta: se prueba escribiendo.
+		$room = OPRO_Space::room( 'full' === $kind ? 60 : 20 );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		if ( 'full' === $kind ) {
+			// Con 2 o más guardadas, la más vieja sale antes: si no, por un rato conviven una más de las pedidas.
+			$fulls = array_values( array_filter( self::all(), function ( $b ) { return 'full' === $b['kind']; } ) );
+			$keep  = (int) self::config()['keep_files'];
+			if ( $keep >= 2 && count( $fulls ) >= $keep ) {
+				foreach ( array_slice( $fulls, $keep - 1 ) as $b ) {
+					self::delete( $b['id'] );
+				}
+			}
+		}
 		global $wpdb;
 		$id     = gmdate( 'Ymd-His' ) . '-' . strtolower( wp_generate_password( 10, false, false ) );
 		$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -297,13 +313,17 @@ class OPRO_Backup {
 	 */
 	private static function step_db( $job, $dir, $deadline ) {
 		global $wpdb;
+		$bad = false;
+		$put = function ( $gz, $txt ) use ( &$bad ) {
+			$bad = $bad || strlen( $txt ) !== @gzwrite( $gz, $txt ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		};
 		$gz = gzopen( $dir . $job['files'][0], 'ab6' );
 		if ( ! $gz ) {
 			return new WP_Error( 'opro_bk', __( 'No se pudo escribir la copia (permisos o disco lleno).', 'optimizador-pro' ) );
 		}
 		while ( microtime( true ) < $deadline ) {
 			if ( $job['t'] >= count( $job['tables'] ) ) {
-				gzwrite( $gz, "SET foreign_key_checks = 1;\n-- Fin\n" );
+				$put( $gz, "SET foreign_key_checks = 1;\n-- Fin\n" );
 				$job['stage'] = 'full' === $job['kind'] ? 'list' : 'done';
 				break;
 			}
@@ -315,7 +335,7 @@ class OPRO_Backup {
 					$job['t']++;
 					continue;
 				}
-				gzwrite( $gz, "\nDROP TABLE IF EXISTS $qt;\n" . str_replace( "\n", ' ', $create[1] ) . ";\n" );
+				$put( $gz, "\nDROP TABLE IF EXISTS $qt;\n" . str_replace( "\n", ' ', $create[1] ) . ";\n" );
 			}
 			$where = '';
 			if ( $table === $wpdb->options ) {
@@ -338,13 +358,13 @@ class OPRO_Backup {
 				$len   += strlen( end( $vals ) );
 				// v2.12: también se corta por peso. Con páginas de Elementor, 100 filas pueden superar lo que MySQL acepta en una orden.
 				if ( count( $vals ) >= 100 || $len > 524288 ) {
-					gzwrite( $gz, "INSERT INTO $qt VALUES " . implode( ',', $vals ) . ";\n" );
+					$put( $gz, "INSERT INTO $qt VALUES " . implode( ',', $vals ) . ";\n" );
 					$vals = array();
 					$len  = 0;
 				}
 			}
 			if ( $vals ) {
-				gzwrite( $gz, "INSERT INTO $qt VALUES " . implode( ',', $vals ) . ";\n" );
+				$put( $gz, "INSERT INTO $qt VALUES " . implode( ',', $vals ) . ";\n" );
 			}
 			$job['offset'] += count( $rows );
 			if ( count( $rows ) < 500 ) {
@@ -352,7 +372,10 @@ class OPRO_Backup {
 				$job['offset'] = 0;
 			}
 		}
-		gzclose( $gz );
+		$bad = ! @gzclose( $gz ) || $bad; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( $bad ) {
+			return new WP_Error( 'opro_bk', __( 'No se pudo guardar la copia de la base (lo más probable: el hosting se quedó sin espacio). Mirá Herramientas → Espacio.', 'optimizador-pro' ) );
+		}
 		return $job;
 	}
 
@@ -412,7 +435,13 @@ class OPRO_Backup {
 				}
 			}
 		}
-		$zip->close();
+		// v2.17: con el disco lleno close() falla; antes no se miraba y la copia quedaba rota pero anotada como buena.
+		if ( ! @$zip->close() && $added ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			foreach ( (array) glob( $dir . $name . '*' ) as $x ) {
+				wp_delete_file( $x );
+			}
+			return new WP_Error( 'opro_bk', __( 'No se pudo guardar una parte de la copia (lo más probable: el hosting se quedó sin espacio). La copia incompleta se borró. Mirá Herramientas → Espacio.', 'optimizador-pro' ) );
+		}
 		if ( $added ) {
 			$job['files'][] = $name;
 		} else {
@@ -530,7 +559,10 @@ class OPRO_Backup {
 			foreach ( (array) $job['files'] as $f ) {
 				@unlink( $dir . basename( $f ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
 			}
-			@unlink( $dir . $job['id'] . '-list.txt' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+			// v2.17: también la parte que se estaba escribiendo cuando se cortó, que no llegó a anotarse.
+			foreach ( (array) glob( $dir . $job['id'] . '-*' ) as $f ) {
+				wp_delete_file( $f );
+			}
 		}
 		delete_option( self::JOB );
 		update_option(

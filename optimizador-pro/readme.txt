@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.16.0
+Stable tag: 2.17.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,14 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.17.0 =
+* Nuevo: pestaña Espacio, en Herramientas. Mide lo que ocupa la cuenta y cuántos archivos (inodos) tiene, muestra las carpetas y archivos más pesados y libera lo que se puede borrar: cachés, registros, restos de actualizaciones y copias viejas.
+* Nuevo: con los límites de tu plan cargados, mide una vez por semana y avisa por correo al pasar el 85%.
+* Nuevo: opción para borrar la copia completa del servidor cuando ya está guardada afuera.
+* Arreglo: si el hosting se quedaba sin espacio, una copia de seguridad podía quedar rota y figurar como buena. Ahora se detecta, se borra y se avisa.
+* Arreglo: los pedazos de una copia cortada quedaban ocupando lugar para siempre.
+* Cambio: antes de actualizar o copiar se prueba que haya espacio de verdad. Si no hay, no se empieza.
 
 = 2.16.0 =
 * Arreglo: en algunos hostings la pestaña Seguridad mostraba "Not Found". Su filtro cortaba la página por los fragmentos de código sospechoso que lista el escáner. Ahora viajan codificados.

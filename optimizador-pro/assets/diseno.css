@@ -211,3 +211,6 @@ button.opro-score:hover { box-shadow: 0 0 0 2px var(--opro-accent); }
 .opro-uri { display: inline-block; margin-top: 4px; padding: 6px 10px; user-select: all; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .opro-ac { grid-template-columns: 1fr; } .opro-ac-view { position: static; } }
 @media (max-width: 782px) { .opro-tabs { grid-template-columns: repeat(4, 1fr); } .opro-tabs a { font-size: 12px; padding: 10px 2px; } }
+
+/* v2.17: espacio */
+.opro-sp-fill { background: var(--opro-accent); }

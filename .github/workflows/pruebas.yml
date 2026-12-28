@@ -85,6 +85,8 @@ jobs:
         run: bash pruebas/red.sh
       - name: Control de actualizaciones, ingreso y Google
         run: bash pruebas/control.sh
+      - name: Espacio en el hosting y disco lleno
+        run: bash pruebas/espacio.sh
       - name: Visitantes reales, complementos por página y menú
         run: bash pruebas/velocidad.sh
       - name: Compra en WooCommerce

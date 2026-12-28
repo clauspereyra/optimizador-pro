@@ -494,6 +494,14 @@ class OPRO_Remote {
 			),
 			false
 		);
+		if ( 'full' === $j['kind'] && OPRO_Backup::config()['lean'] ) {
+			// v2.17: ya está afuera, completa y con su índice: la de acá solo ocupa lugar.
+			foreach ( OPRO_Backup::all() as $b ) {
+				if ( 'full' === $b['kind'] && (int) $b['time'] <= (int) $j['time'] ) {
+					OPRO_Backup::delete( $b['id'] );
+				}
+			}
+		}
 		try {
 			if ( 'full' === $j['kind'] ) {
 				self::publish_help();

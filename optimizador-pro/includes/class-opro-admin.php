@@ -1205,6 +1205,7 @@ class OPRO_Admin {
 			'imagenes'       => __( 'Imágenes', 'optimizador-pro' ),
 			'medicion'       => __( 'Medición', 'optimizador-pro' ),
 			'redirecciones'  => __( 'Redirecciones', 'optimizador-pro' ),
+			'espacio'        => __( 'Espacio', 'optimizador-pro' ),
 			'ajustes'        => __( 'Ajustes', 'optimizador-pro' ),
 		);
 		if ( ! self::can_security() ) {
@@ -1212,7 +1213,7 @@ class OPRO_Admin {
 		}
 		// v2.16: con las actualizaciones bloqueadas por el hosting, can_security() es falso para todos y justo ahí hacen falta.
 		if ( ! OPRO_Updates::can() ) {
-			unset( $tabs['ingreso'], $tabs['actualizaciones'] );
+			unset( $tabs['ingreso'], $tabs['actualizaciones'], $tabs['espacio'] );
 		}
 		return $tabs;
 	}
@@ -1230,7 +1231,7 @@ class OPRO_Admin {
 			'seguridad' => array( __( 'Seguridad', 'optimizador-pro' ), array( 'proteccion', 'ingreso', 'seguridad', 'registros' ) ),
 			'actualiza' => array( __( 'Actualizaciones', 'optimizador-pro' ), array( 'actualizaciones' ) ),
 			'medicion'  => array( __( 'Medición', 'optimizador-pro' ), array( 'medicion' ) ),
-			'mas'       => array( __( 'Herramientas', 'optimizador-pro' ), array( 'aplicar', 'codigo', 'ajustes' ) ),
+			'mas'       => array( __( 'Herramientas', 'optimizador-pro' ), array( 'espacio', 'aplicar', 'codigo', 'ajustes' ) ),
 		);
 	}
 
@@ -1251,6 +1252,7 @@ class OPRO_Admin {
 				array( __( 'Actualizar plugins y temas con red de seguridad', 'optimizador-pro' ), 'actualizaciones', 'opro-up-items' ),
 				array( __( 'Actualizaciones automáticas: encender, apagar o congelar un plugin', 'optimizador-pro' ), 'actualizaciones', 'opro-up-rules' ),
 				array( __( 'Actualizaciones bloqueadas o que no aparecen', 'optimizador-pro' ), 'actualizaciones', 'opro-up-blocks' ),
+				array( __( 'Espacio lleno, inodos y archivos grandes', 'optimizador-pro' ), 'espacio', '' ),
 				array( __( 'Actualizar WordPress', 'optimizador-pro' ), 'actualizaciones', 'opro-up-core' ),
 				array( __( 'Diseño de la pantalla de ingreso (login)', 'optimizador-pro' ), 'ingreso', 'opro-ac-design' ),
 				array( __( 'Ingresar con Google', 'optimizador-pro' ), 'ingreso', 'opro-ac-google' ),
@@ -1364,7 +1366,7 @@ class OPRO_Admin {
 			delete_transient( $notice_key );
 			echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $notice ) . '</p></div>';
 		}
-		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'ingreso', 'registros', 'actualizaciones', 'medicion', 'ajustes' );
+		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'ingreso', 'registros', 'actualizaciones', 'medicion', 'espacio', 'ajustes' );
 		$shown  = array();
 		$here   = '';
 		foreach ( self::sections() as $sk => $sec ) {
@@ -1431,6 +1433,9 @@ class OPRO_Admin {
 				break;
 			case 'ingreso':
 				OPRO_Admin_Access::render();
+				break;
+			case 'espacio':
+				OPRO_Admin_Space::render();
 				break;
 			case 'actualizaciones':
 				OPRO_Admin_Updates::render();
@@ -2178,6 +2183,9 @@ class OPRO_Admin {
 				}
 				if ( null === $r ) {
 					$r = OPRO_Admin_Access::op( $op );
+				}
+				if ( null === $r ) {
+					$r = OPRO_Admin_Space::op( $op, $id );
 				}
 				if ( null === $r ) {
 					$r = OPRO_Admin_AEO::op( $op, $id );

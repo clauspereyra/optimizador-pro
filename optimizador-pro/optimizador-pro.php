@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.16.0
+ * Version:           2.17.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.16.0' );
+define( 'OPRO_VERSION', '2.17.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -282,6 +282,11 @@ function opro_bootstrap() {
 	add_action( 'opro_daily', array( 'OPRO_Remote', 'daily' ), 50 );
 	// v2.13: actualizaciones con red, comparación con los originales y HSTS gradual.
 	add_action( 'opro_daily', array( 'OPRO_Safeup', 'daily' ), 60 );
+	add_action( 'opro_daily', array( 'OPRO_Space', 'daily' ), 70 ); // v2.17: espacio en el hosting.
+	add_action( 'opro_space_step', array( 'OPRO_Space', 'cron' ) );
+	if ( ! $visit ) {
+		add_filter( 'upgrader_pre_download', array( 'OPRO_Space', 'before_download' ), 5 );
+	}
 	add_action( 'opro_safeup_next', array( 'OPRO_Safeup', 'cron_next' ) );
 	add_action( 'opro_daily', array( 'OPRO_Integrity', 'daily' ), 60 );
 	add_action(

@@ -587,6 +587,10 @@ class OPRO_Safeup {
 		foreach ( array( 'plugin', 'file', 'misc', 'theme', 'class-wp-upgrader', 'update' ) as $f ) {
 			require_once ABSPATH . 'wp-admin/includes/' . $f . '.php';
 		}
+		$room = OPRO_Space::room( 40 );
+		if ( is_wp_error( $room ) ) {
+			return $room; // v2.17: con el disco lleno, una actualización queda por la mitad.
+		}
 		$urls   = self::urls();
 		$before = self::snapshot( $urls );
 		$seen   = self::seen( $before );

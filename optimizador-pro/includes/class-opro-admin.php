@@ -4536,6 +4536,7 @@ class OPRO_Admin {
 		echo '<div class="opro-card opro-test-card' . ( $test ? ' is-on' : '' ) . '" id="opro-test">';
 		if ( $test ) {
 			$diff = OPRO_Settings::test_diff();
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- OPRO_UI::icon() devuelve SVG fijo.
 			echo '<h2>' . OPRO_UI::icon( 'prueba' ) . esc_html__( 'Modo prueba activo', 'optimizador-pro' ) . '</h2><p>' . esc_html__( 'Los interruptores que cambies se aplican solo a vos (administradores con la sesión iniciada). Los visitantes siguen viendo lo publicado. Abrí el sitio en otra pestaña, revisá que todo funcione y después aplicalo a todos.', 'optimizador-pro' ) . '</p>';
 			if ( $diff ) {
 				echo '<ul class="opro-list">';

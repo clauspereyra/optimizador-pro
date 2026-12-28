@@ -1,10 +1,10 @@
 {
     "plugin": "optimizador-pro",
-    "version": "2.17.0",
+    "version": "2.18.0",
     "files": {
         "assets/admin.css": "2ab5fd7b5ef9af7806633a950d71f2e748a9eb6b865ee6bb8ad6f5d0db2e9406",
-        "assets/admin.js": "2846d8de8152cbc0d1276ea2f5dc22f8070bff3c3ef4299e14bfa3c3350c634e",
-        "assets/diseno.css": "c3794446aaecc1b576b28afd5401159b77fc4f2bdffc170d89ade71ecd193647",
+        "assets/admin.js": "4d8cfd6a16dc32aa1b8b76d89f56ec4a92bc97b101de9a76408cdca8e08e883f",
+        "assets/diseno.css": "101cb65d7fdee43ba93f5a70460f1b6a289aee4c8f9e44b85151f3a6344735c6",
         "assets/fuentes/LICENCIA-figtree.txt": "140d37233e7f3ce7313798befa9600893bcceaf41a55fa0fa5ad52f7f657a268",
         "assets/fuentes/LICENCIA-iconos-lucide.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
         "assets/fuentes/figtree-ext.woff2": "fac68380bc09a878cffd6b3f6fdc69999204ba9e1ca6e97346cc3711928374cf",
@@ -22,6 +22,7 @@
         "includes/class-opro-activity.php": "f959dd7f58ada94fc4336b6923b3abacf1409650fd091247de9aed4367f88004",
         "includes/class-opro-admin-access.php": "c152ae7aebd206d9ee8d8f879a49e20ebec03b7e6e3edd3adfddc57bcfaedec4",
         "includes/class-opro-admin-aeo.php": "aa21e350f7793615fc2e9a201e81b22a06907ecccf4f47b284390a337093d1db",
+        "includes/class-opro-admin-db.php": "bb43c92643e22f029d4abef99e9b2130e67863658d5975ceceb1703fddecac0b",
         "includes/class-opro-admin-growth.php": "7d2297c00972e181a2e87b08cb4de46966825d430911cf9a7623e31e8605d08c",
         "includes/class-opro-admin-measure.php": "6cf3418b5051642a23bc197604b218a9313ba1fee3daa1247f9c412af043a523",
         "includes/class-opro-admin-media.php": "f893c1bb604b8aef10e74ed5da79f7fb51c0833fb0f148daab01466eebefea97",
@@ -30,7 +31,7 @@
         "includes/class-opro-admin-space.php": "6344e6c25fe57c5e48d4ff39b124ce4398081482017a2dac5a72b0dfbe41d140",
         "includes/class-opro-admin-updates.php": "09868908f17cc80861ec367adb593195f6544020a522d9e9c9b7a7e072f08006",
         "includes/class-opro-admin-visibility.php": "3c3e39ed445603abc90993024a3e6e7852b53619058900bb6ccc7d7076815aff",
-        "includes/class-opro-admin.php": "54b10c2a20379392dbbcf403d9860b05d873d42cb3ea8e7dc381680a50dc8952",
+        "includes/class-opro-admin.php": "683c6154adf90b85c62c154e5b24ac8187782df406b4cf5901e5073802c2c4f5",
         "includes/class-opro-aeo.php": "4fb8f85785ef5bd40f2153a49e98ecc056bfb5fa1714fb38dc63da2ee170c6db",
         "includes/class-opro-ai.php": "42583ef764e8356778eac8220852241a7971fd8944044d70766f0ef13e89eca9",
         "includes/class-opro-alerts.php": "0dae41bb66bcc91cb0dca992fe7deb55896006a7f6c97d738194eccf8d8c1d35",
@@ -45,6 +46,7 @@
         "includes/class-opro-changes.php": "c3d05ef3b4c1c1e1cefce7ea925eaea160aed555a72eab0441425f856a40313b",
         "includes/class-opro-consent.php": "b8caf09f9bc7188565d906dd505910f116634f6f375d9d68cb34d76f7348f1b2",
         "includes/class-opro-csp.php": "65943cab6fdefece4c33d6be24804636ba287a4a0d147daa762d50fe66023bb5",
+        "includes/class-opro-db.php": "a72d0549f6f1e0ef25a186601ab88e77b13985a8f50f4485b3c02a7611daa84e",
         "includes/class-opro-diag.php": "cf1b31564adf1a101144e6f5b811c23b49cf6dd8eb52889360f6e1aabe9f9049",
         "includes/class-opro-firewall.php": "538af44d4652c4d639661b11a7b3775f006f8f63e5647a32134e10d246e355ae",
         "includes/class-opro-fixer.php": "c1f7ec0c5a9534b174218aef5df24903685a671ec86c3f5fd2a351db6a1871e6",
@@ -89,7 +91,7 @@
         "includes/class-opro-space.php": "c50878dccef8a5f451e90409a057f4af1b27640e0e43108ada04145b93c71d89",
         "includes/class-opro-speed.php": "3c8c366e8ba0f32dc8b8d5a8a17dab0101ad8bf42ce4f810d7f0f64815d1c12d",
         "includes/class-opro-tracking.php": "c3c0b72765cb1e01ae5c8ed120f4f9824d610eac51ba2fd45c82d546c5c89593",
-        "includes/class-opro-ui.php": "8d48d55111c92e92ed549313e5c073d84b8ffc218938bf637c9c9ab7b9319014",
+        "includes/class-opro-ui.php": "f8260f926ec5464886aa73c86ccc6441193f5796e405e31ca96084de8f0bcd42",
         "includes/class-opro-updater.php": "6c85e04e3aee3cb1a8dd24dfdcb07725cc1e1179611350ab11daa2094d960985",
         "includes/class-opro-updates.php": "8e28f870cd56c5963aadf3cfd690ff1d6e6735a1e1fdc194cbe40b1c15b6d977",
         "includes/class-opro-vault.php": "07a996e5ae0b3f33b7e7cf1c2ebbbd6925eb3eeadc922c5a592223eb5dff7ac5",
@@ -101,8 +103,8 @@
         "includes/index.php": "bd48c24ce4500e60d2524571756787283f0d3fbfa50b116331309c09773f0cd1",
         "includes/restaurador-plantilla.php": "9d1ca68f9b36c30c63060ccd9474988142f382d286465eba3fa4ba198f7c305f",
         "index.php": "bd48c24ce4500e60d2524571756787283f0d3fbfa50b116331309c09773f0cd1",
-        "optimizador-pro.php": "1ab58240ac0f616e1eb554539fb4ca478d9bb1daae1bcee69c64c5fb8f4de8e8",
-        "readme.txt": "7635276f03055dc413671ca2a8f97cafcaadae67c03b4d5eb6ec0c5ae0136aff",
-        "uninstall.php": "c9bd5bdeb4711a0ee7e76b185c960f13f87821b0fc3cc511c245c37cc48c73f6"
+        "optimizador-pro.php": "940e2573130a433b874a345799d5cc1a2aca0eef06b6e77d7083bf566231734c",
+        "readme.txt": "13a92ceb715607b9f96d1f14fd8ebb100dc02af407dd9d07a385b826b7f38327",
+        "uninstall.php": "5ad8f07853c4b51773d8fdcbf108c720338bb8ba8fc022a060130fbb065597ac"
     }
 }

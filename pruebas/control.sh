@@ -30,7 +30,7 @@ ofrece() { w eval '$t=(object)array("last_checked"=>time(),"checked"=>array(),"r
 ofrece; ok "le toca esta noche" "$(w eval 'echo count(OPRO_Safeup::due());')" 1
 aj --data-urlencode "it[plugin:$H]=freeze" -d 'op=cu_items' >/dev/null; ofrece
 ok "congelado: WordPress no lo ofrece" "$(w eval 'echo count((array)get_site_transient("update_plugins")->response), count(OPRO_Safeup::due());')" 00
-ok "congelado: no entra en Actualizar todo" "$(w eval 'wp_set_current_user(1); $r=OPRO_Safeup::start(""); echo is_wp_error($r)?"nada":"arranca"; delete_option("opro_safeup_job"); delete_option("opro_backup_job");')" nada
+ok "congelado: no entra en Actualizar todo" "$(w eval 'wp_set_current_user(1); $r=OPRO_Safeup::start(""); $j=get_option("opro_safeup_job"); echo is_array($j)&&in_array("plugin:'$H'",$j["q"],true)?"entra":"no entra"; delete_option("opro_safeup_job"); delete_option("opro_backup_job");')" "no entra"
 ok "pero el panel lo muestra" "$(pag actualizaciones | grep -c '99.0')" 1
 ok "hora y días" "$(w eval 'update_option("timezone_string","UTC"); $l=strtotime("2027-01-04 01:00 UTC"); echo gmdate("D H:i",OPRO_Safeup::next_time($l)), " ", OPRO_Safeup::next_time($l+3*86400);')" "Mon 05:40 0"
 aj --data-urlencode "it[plugin:$H]=" -d 'op=cu_items' >/dev/null

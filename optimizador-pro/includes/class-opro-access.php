@@ -378,7 +378,7 @@ class OPRO_Access {
 		header( 'X-Robots-Tag: noindex' );
 		header( 'Referrer-Policy: no-referrer' );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- El pedido se verifica con state, atado al navegador.
-		$step = sanitize_key( wp_unslash( $_GET['opro_google'] ) );
+		$step = isset( $_GET['opro_google'] ) ? sanitize_key( wp_unslash( $_GET['opro_google'] ) ) : '';
 		if ( '' !== self::blocked_by() ) {
 			self::fail( 'google' );
 		}

@@ -64,18 +64,6 @@ class OPRO_Safeup {
 	}
 
 	/**
-	 * Con las automáticas encendidas, WordPress no actualiza por su cuenta lo que se actualiza con red.
-	 *
-	 * @param bool|null $update ¿Actualizar?
-	 * @param object    $item   Plugin o tema.
-	 * @return bool|null
-	 */
-	public static function hold_auto( $update, $item ) {
-		$file = isset( $item->plugin ) ? (string) $item->plugin : '';
-		return plugin_basename( OPRO_FILE ) === $file ? $update : false;
-	}
-
-	/**
 	 * ¿Se puede actualizar en este sitio?
 	 *
 	 * @return true|WP_Error
@@ -117,7 +105,7 @@ class OPRO_Safeup {
 		$seen = is_array( $seen ) ? $seen : array();
 		$now  = array();
 		$out  = array();
-		$pl   = get_site_transient( 'update_plugins' );
+		$pl   = OPRO_Updates::raw( 'update_plugins' );
 		$all  = get_plugins();
 		foreach ( (array) ( is_object( $pl ) && ! empty( $pl->response ) ? $pl->response : array() ) as $file => $u ) {
 			$slug = dirname( $file );
@@ -133,7 +121,7 @@ class OPRO_Safeup {
 				'to'   => (string) $u->new_version,
 			);
 		}
-		$th = get_site_transient( 'update_themes' );
+		$th = OPRO_Updates::raw( 'update_themes' );
 		foreach ( (array) ( is_object( $th ) && ! empty( $th->response ) ? $th->response : array() ) as $slug => $u ) {
 			$t = wp_get_theme( $slug );
 			if ( ! $t->exists() || empty( $u['new_version'] ) || empty( $u['package'] ) ) {
@@ -154,6 +142,7 @@ class OPRO_Safeup {
 			$out[ $k ]['since'] = (int) $now[ $sk ]['since'];
 			$out[ $k ]['bad']   = ! empty( $now[ $sk ]['bad'] );
 			$out[ $k ]['vuln']  = isset( $vu[ $it['type'] . ':' . $it['slug'] ] );
+			$out[ $k ]['rule']  = OPRO_Updates::rule( $k );
 		}
 		foreach ( $seen as $sk => $v ) { // Las que rompieron el sitio se recuerdan aunque ya no se ofrezcan.
 			if ( ! isset( $now[ $sk ] ) && ! empty( $v['bad'] ) && time() - (int) $v['since'] < 180 * DAY_IN_SECONDS ) {
@@ -255,6 +244,42 @@ class OPRO_Safeup {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Foto del sitio para comparar después (v2.16, actualización de WordPress).
+	 *
+	 * @return array
+	 */
+	public static function photo() {
+		$u = self::urls();
+		return array( $u, self::snapshot( $u ) );
+	}
+
+	/**
+	 * Qué se rompió desde una foto.
+	 *
+	 * @param array $p Foto de photo().
+	 * @return string[]|null null si el sitio no se puede revisar a sí mismo.
+	 */
+	public static function compare( $p ) {
+		if ( ini_get( 'opcache.enable' ) ) {
+			sleep( 3 );
+		}
+		return self::seen( $p[1] ) ? self::broken( $p[1], self::snapshot( $p[0] ) ) : null;
+	}
+
+	/**
+	 * Anota en el historial algo sin copia propia (WordPress).
+	 *
+	 * @param string $name Nombre.
+	 * @param string $from Versión anterior.
+	 * @param string $to   Versión nueva.
+	 * @param string $st   Resultado.
+	 * @param array  $p    Problemas.
+	 */
+	public static function note( $name, $from, $to, $st, $p ) {
+		self::log( array( 'zip' => $name . time(), 'type' => 'core', 'id' => 'core', 'slug' => 'core', 'name' => $name, 'from' => $from, 'to' => $to ), $st, $p );
 	}
 
 	/**
@@ -737,6 +762,9 @@ class OPRO_Safeup {
 	 * @return string
 	 */
 	public static function kept( $e ) {
+		if ( 'core' === $e['type'] ) {
+			return '';
+		}
 		// Solo si sigue instalada la versión que puso esa actualización.
 		$dir = self::folder( $e['type'], $e['slug'] );
 		$f   = $dir . '/' . ( 'theme' === $e['type'] ? 'style.css' : basename( $e['file'] ) );
@@ -802,7 +830,10 @@ class OPRO_Safeup {
 			return $can;
 		}
 		$av = self::available();
-		$q  = '' === $key ? array_keys( array_filter( $av, function ( $x ) { return ! $x['bad']; } ) ) : ( isset( $av[ $key ] ) ? array( $key ) : array() );
+		$q  = '' === $key ? array_keys( array_filter( $av, function ( $x ) { return ! $x['bad'] && 'freeze' !== $x['rule']; } ) ) : ( isset( $av[ $key ] ) ? array( $key ) : array() );
+		if ( 'core' === $key && OPRO_Updates::core_offer() ) {
+			$q = array( 'core' );
+		}
 		if ( ! $q ) {
 			return new WP_Error( 'opro_su', __( 'No hay nada para actualizar.', 'optimizador-pro' ) );
 		}
@@ -848,8 +879,8 @@ class OPRO_Safeup {
 			$k = $j['q'][ $j['i'] ];
 			$j['i']++;
 			update_option( self::JOB, $j, false ); // Antes de empezar: si este se corta, la tanda sigue con el próximo.
-			if ( isset( $av[ $k ] ) ) {
-				$r          = self::one( $av[ $k ] );
+			if ( isset( $av[ $k ] ) || 'core' === $k ) {
+				$r          = 'core' === $k ? OPRO_Updates::core() : self::one( $av[ $k ] );
 				$j['res'][] = is_wp_error( $r ) ? 'error' : $r['status'];
 				update_option( self::JOB, $j, false );
 			}
@@ -884,12 +915,31 @@ class OPRO_Safeup {
 	 */
 	public static function daily() {
 		if ( self::config()['auto'] && ! wp_next_scheduled( 'opro_safeup_next' ) ) {
-			$tz = wp_timezone();
-			$t  = new DateTime( 'tomorrow 03:40', $tz );
-			$h  = new DateTime( 'now', $tz );
-			// Si ya es de madrugada, ahora mismo.
-			wp_schedule_single_event( (int) $h->format( 'G' ) < 5 ? time() + 60 : $t->getTimestamp(), 'opro_safeup_next' );
+			$at = self::next_time();
+			if ( $at ) {
+				wp_schedule_single_event( $at, 'opro_safeup_next' );
+			}
 		}
+	}
+
+	/**
+	 * Próxima tanda, según la hora y los días elegidos (v2.16). Solo mira las próximas 24 horas: la tarea es diaria.
+	 *
+	 * @param int $now Momento actual.
+	 * @return int 0 si en las próximas 24 horas no toca.
+	 */
+	public static function next_time( $now = 0 ) {
+		$c   = OPRO_Updates::config();
+		$now = $now ? $now : time();
+		$t   = new DateTime( '@' . $now );
+		$t->setTimezone( wp_timezone() );
+		$t->setTime( (int) $c['hour'], 40 );
+		$at = $t->getTimestamp();
+		if ( $at < $now - HOUR_IN_SECONDS ) {
+			$t->modify( '+1 day' );
+			$at = $t->getTimestamp();
+		}
+		return in_array( (int) $t->format( 'N' ), $c['days'], true ) ? max( $at, $now + MINUTE_IN_SECONDS ) : 0;
 	}
 
 	/**
@@ -902,7 +952,7 @@ class OPRO_Safeup {
 		return array_filter(
 			self::available(),
 			function ( $x ) use ( $w ) {
-				return ! $x['bad'] && ( $x['vuln'] || time() - $x['since'] >= $w * DAY_IN_SECONDS );
+				return 'on' === $x['rule'] && ! $x['bad'] && ( $x['vuln'] || time() - $x['since'] >= $w * DAY_IN_SECONDS );
 			}
 		);
 	}
@@ -973,9 +1023,10 @@ class OPRO_Safeup {
 	 *
 	 * @param string $title Título.
 	 * @param string $body  Texto.
+	 * @param string $tab   Pantalla del enlace.
 	 */
-	public static function tell( $title, $body ) {
+	public static function tell( $title, $body, $tab = 'actualizaciones' ) {
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
-		wp_mail( get_option( 'admin_email' ), '[' . $host . '] Optimizador Pro: ' . $title, $body . "\n\n" . admin_url( 'admin.php?page=optimizador-pro&tab=proteccion' ) . "\n" );
+		wp_mail( get_option( 'admin_email' ), '[' . $host . '] Optimizador Pro: ' . $title, $body . "\n\n" . admin_url( 'admin.php?page=optimizador-pro&tab=' . $tab ) . "\n" );
 	}
 }

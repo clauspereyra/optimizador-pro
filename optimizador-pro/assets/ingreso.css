@@ -1,0 +1,46 @@
+/* Optimizador Pro – diseño de la pantalla de ingreso (v2.16). Los colores llegan como variables. */
+body.opro-in { background: var(--in-bg); color: var(--in-card-ink); font-size: 15px; }
+body.opro-in #login { box-sizing: border-box; padding: 40px 36px 32px; margin: 0; border-radius: var(--in-radius); background: var(--in-card); }
+body.opro-in #login h1 { margin: 0 0 20px; text-align: left; }
+body.opro-in #login h1 a { width: 100%; max-width: var(--in-logo-w); height: calc(var(--in-logo-w) * .45); max-height: 160px; margin: 0; background-size: contain; background-position: left center; }
+body.opro-in .opro-in-title { margin: 0 0 6px; font-size: 24px; line-height: 1.25; font-weight: 700; color: inherit; }
+body.opro-in .opro-in-text { margin: 0 0 22px; line-height: 1.55; color: inherit; opacity: .82; }
+body.opro-in #loginform, body.opro-in #lostpasswordform, body.opro-in #registerform, body.opro-in #resetpassform { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+body.opro-in #login form::after { content: ""; display: block; clear: both; }
+body.opro-in #login label, body.opro-in #login .description, body.opro-in #login form p { color: inherit; }
+body.opro-in #login form .input, body.opro-in #login input[type=text], body.opro-in #login input[type=password], body.opro-in #login input[type=email] { min-height: 46px; margin-top: 6px; padding: 6px 14px; border: 1px solid #8d95b0; border-radius: min(var(--in-radius), 12px); background: #fff; color: #171c34; font-size: 16px; box-shadow: none; }
+body.opro-in #login form .input:focus { border-color: var(--in-accent); box-shadow: 0 0 0 1px var(--in-accent); }
+body.opro-in #login .forgetmenot { float: none; margin: 0 0 16px; }
+body.opro-in #login .submit { float: none; }
+body.opro-in #login .button-primary { float: none; width: 100%; min-height: 46px; border: 0; border-radius: min(var(--in-radius), 12px); background: var(--in-accent); color: var(--in-accent-ink); font-size: 16px; font-weight: 600; text-shadow: none; box-shadow: none; }
+body.opro-in #login .button-primary:hover { filter: brightness(.92); }
+body.opro-in #login .button-primary:focus-visible, body.opro-in #login a:focus-visible { outline: 2px solid var(--in-accent); outline-offset: 2px; box-shadow: none; }
+body.opro-in #nav, body.opro-in #backtoblog { margin: 18px 0 0; padding: 0; }
+body.opro-in #backtoblog { margin-top: 8px; }
+body.opro-in #login #nav a, body.opro-in #login #backtoblog a, body.opro-in .privacy-policy-page-link a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+body.opro-in #login .message, body.opro-in #login .notice, body.opro-in #login .success, body.opro-in #login #login_error { margin: 0 0 20px; border-radius: 8px; box-shadow: none; background: #f3f5fb; color: #171c34; }
+body.opro-in #login #login_error { background: #fdecea; }
+body.opro-in .opro-g-btn { min-height: 44px; border-radius: min(var(--in-radius), 12px); font-size: 15px; }
+body.opro-in .opro-in-foot { margin: 0; font-size: 13px; }
+
+/* Centrado */
+body.opro-in-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 100vh; height: auto; box-sizing: border-box; padding: 24px 16px; background: var(--in-bg) var(--in-img) center/cover no-repeat fixed; }
+body.opro-in-center #login { width: 100%; max-width: 420px; }
+body.opro-in-center .opro-in-foot, body.opro-in-center .language-switcher label { color: var(--in-bg-ink); }
+
+/* Al costado: la imagen ocupa el resto */
+body.opro-in-left, body.opro-in-right { min-height: 100vh; height: auto; background: var(--in-bg) var(--in-img) center/cover no-repeat; }
+body.opro-in-left #login, body.opro-in-right #login { width: 460px; max-width: 100%; min-height: 100vh; border-radius: 0; padding: 48px 48px 72px; display: flex; flex-direction: column; justify-content: center; }
+body.opro-in-right #login { margin-left: auto; }
+body.opro-in-left .opro-in-foot, body.opro-in-right .opro-in-foot { position: absolute; bottom: 24px; width: 364px; color: var(--in-card-ink); }
+body.opro-in-left .opro-in-foot { left: 48px; }
+body.opro-in-right .opro-in-foot { right: 48px; }
+body.opro-in-left .language-switcher, body.opro-in-right .language-switcher { position: absolute; top: 12px; margin: 0; padding: 0; width: 364px; text-align: left; }
+body.opro-in-left .language-switcher { left: 48px; }
+body.opro-in-right .language-switcher { right: 48px; }
+
+@media (max-width: 640px) {
+	body.opro-in #login { padding: 28px 22px; }
+	body.opro-in-left #login, body.opro-in-right #login { width: 100%; padding: 32px 22px 72px; }
+	body.opro-in-left .opro-in-foot, body.opro-in-right .opro-in-foot, body.opro-in-left .language-switcher, body.opro-in-right .language-switcher { left: 22px; right: 22px; width: auto; }
+}

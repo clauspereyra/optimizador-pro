@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.15.0
+Stable tag: 2.16.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,14 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.16.0 =
+* Arreglo: en algunos hostings la pestaña Seguridad mostraba "Not Found". Su filtro cortaba la página por los fragmentos de código sospechoso que lista el escáner. Ahora viajan codificados.
+* Nuevo: pestaña Actualizaciones. Plugins y temas automáticos, a mano o congelados, en general y uno por uno; WordPress solo con parches, con todo o nunca; hora y días en que corren.
+* Nuevo: "¿Algo bloquea las actualizaciones?" muestra qué las frena y quién lo puso (hosting, plugin, tema o wp-config.php) y permite destrabarlo.
+* Nuevo: actualizar WordPress con red. Copia la base, revisa el sitio y reinstala la versión anterior si algo se rompe.
+* Nuevo: pestaña Ingreso. Diseño propio de la pantalla de ingreso con vista previa, ingreso con Google y duración de la sesión.
+* Cambio: el límite de intentos, los dos pasos y la dirección propia pasaron de Seguridad a Ingreso.
 
 = 2.15.0 =
 * Nuevo diseño del panel: encabezado con el puntaje general del sitio, menú con íconos, tarjetas más claras y las opciones sí/no como interruptores en todas las pantallas. La tipografía y los íconos vienen con el plugin (no se piden a ningún servicio externo) y solo se cargan en esta pantalla.

@@ -323,7 +323,8 @@ class OPRO_Integrity {
 		if ( $new ) {
 			OPRO_Safeup::tell(
 				__( 'hay archivos distintos a los originales', 'optimizador-pro' ),
-				__( 'Estos plugins o temas no coinciden con los que publica WordPress.org:', 'optimizador-pro' ) . "\n\n" . implode( "\n", $new ) . "\n\n" . __( 'Si los modificó alguien de tu equipo, marcalos como propios en Seguridad → Integridad. Si no, puede ser código agregado en un ataque: desde ahí mismo podés reponer el original con un clic.', 'optimizador-pro' )
+				__( 'Estos plugins o temas no coinciden con los que publica WordPress.org:', 'optimizador-pro' ) . "\n\n" . implode( "\n", $new ) . "\n\n" . __( 'Si los modificó alguien de tu equipo, marcalos como propios en Seguridad → Integridad. Si no, puede ser código agregado en un ataque: desde ahí mismo podés reponer el original con un clic.', 'optimizador-pro' ),
+				'seguridad'
 			);
 		}
 	}

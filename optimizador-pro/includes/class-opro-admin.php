@@ -53,6 +53,7 @@ class OPRO_Admin {
 		add_action( 'wp_ajax_opro_diag', array( __CLASS__, 'ajax_diag' ) );
 		add_action( 'wp_ajax_opro_pc', array( __CLASS__, 'ajax_pagecache' ) );
 		add_action( 'wp_ajax_opro_login_unlock', array( __CLASS__, 'ajax_login_unlock' ) );
+		add_action( 'admin_post_opro_login_preview', array( 'OPRO_Access', 'preview' ) );
 		add_action( 'admin_post_opro_login_save', array( __CLASS__, 'login_save' ) );
 		add_action( 'admin_post_opro_pc_save', array( __CLASS__, 'pagecache_save' ) );
 		add_action( 'admin_post_opro_snippet_save', array( __CLASS__, 'snippet_save' ) );
@@ -94,6 +95,9 @@ class OPRO_Admin {
 		wp_enqueue_script( 'opro-admin', OPRO_URL . 'assets/admin.js', array(), OPRO_VERSION, true );
 		wp_enqueue_script( 'opro-tour', OPRO_URL . 'assets/tour.js', array(), OPRO_VERSION, true );
 		$tab   = self::current_tab();
+		if ( 'ingreso' === $tab ) {
+			wp_enqueue_media();
+		}
 		$cm    = false;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( 'codigo' === $tab && isset( $_GET['edit'] ) && function_exists( 'wp_enqueue_code_editor' ) ) {
@@ -1189,6 +1193,8 @@ class OPRO_Admin {
 			'codigo'         => __( 'Código', 'optimizador-pro' ),
 			'seguridad'      => __( 'Seguridad', 'optimizador-pro' ),
 			'proteccion'     => __( 'Protección', 'optimizador-pro' ),
+			'ingreso'        => __( 'Ingreso', 'optimizador-pro' ),
+			'actualizaciones' => __( 'Actualizaciones', 'optimizador-pro' ),
 			'registros'      => __( 'Registros', 'optimizador-pro' ),
 			'pagespeed'      => __( 'PageSpeed', 'optimizador-pro' ),
 			'optimizaciones' => __( 'Optimizaciones', 'optimizador-pro' ),
@@ -1204,6 +1210,10 @@ class OPRO_Admin {
 		if ( ! self::can_security() ) {
 			unset( $tabs['seguridad'], $tabs['proteccion'], $tabs['registros'] );
 		}
+		// v2.16: con las actualizaciones bloqueadas por el hosting, can_security() es falso para todos y justo ahí hacen falta.
+		if ( ! OPRO_Updates::can() ) {
+			unset( $tabs['ingreso'], $tabs['actualizaciones'] );
+		}
 		return $tabs;
 	}
 
@@ -1217,7 +1227,8 @@ class OPRO_Admin {
 			'inicio'    => array( __( 'Inicio', 'optimizador-pro' ), array( 'piloto', 'inicio', 'panel', 'plan', 'asistente' ) ),
 			'velocidad' => array( __( 'Velocidad', 'optimizador-pro' ), array( 'optimizaciones', 'cache', 'imagenes', 'peso', 'pagespeed' ) ),
 			'google'    => array( __( 'Google e IA', 'optimizador-pro' ), array( 'visibilidad', 'seo', 'paginas', 'aeo', 'crecer', 'redirecciones' ) ),
-			'seguridad' => array( __( 'Seguridad', 'optimizador-pro' ), array( 'proteccion', 'seguridad', 'registros' ) ),
+			'seguridad' => array( __( 'Seguridad', 'optimizador-pro' ), array( 'proteccion', 'ingreso', 'seguridad', 'registros' ) ),
+			'actualiza' => array( __( 'Actualizaciones', 'optimizador-pro' ), array( 'actualizaciones' ) ),
 			'medicion'  => array( __( 'Medición', 'optimizador-pro' ), array( 'medicion' ) ),
 			'mas'       => array( __( 'Herramientas', 'optimizador-pro' ), array( 'aplicar', 'codigo', 'ajustes' ) ),
 		);
@@ -1237,7 +1248,12 @@ class OPRO_Admin {
 		$x = array_merge(
 			$x,
 			array(
-				array( __( 'Actualizar plugins y temas con red de seguridad', 'optimizador-pro' ), 'proteccion', 'opro-pr-updates' ),
+				array( __( 'Actualizar plugins y temas con red de seguridad', 'optimizador-pro' ), 'actualizaciones', 'opro-up-items' ),
+				array( __( 'Actualizaciones automáticas: encender, apagar o congelar un plugin', 'optimizador-pro' ), 'actualizaciones', 'opro-up-rules' ),
+				array( __( 'Actualizaciones bloqueadas o que no aparecen', 'optimizador-pro' ), 'actualizaciones', 'opro-up-blocks' ),
+				array( __( 'Actualizar WordPress', 'optimizador-pro' ), 'actualizaciones', 'opro-up-core' ),
+				array( __( 'Diseño de la pantalla de ingreso (login)', 'optimizador-pro' ), 'ingreso', 'opro-ac-design' ),
+				array( __( 'Ingresar con Google', 'optimizador-pro' ), 'ingreso', 'opro-ac-google' ),
 				array( __( 'Copias de seguridad', 'optimizador-pro' ), 'proteccion', 'opro-pr-backup' ),
 				array( __( 'Copias fuera del servidor (GitHub, S3) y restaurar', 'optimizador-pro' ), 'proteccion', 'opro-pr-remote' ),
 				array( __( 'Firewall y límite de pedidos', 'optimizador-pro' ), 'proteccion', 'opro-pr-fw' ),
@@ -1246,10 +1262,10 @@ class OPRO_Admin {
 				array( __( 'Encabezados de seguridad y HSTS', 'optimizador-pro' ), 'proteccion', 'opro-pr-headers' ),
 				array( __( 'Vulnerabilidades de plugins', 'optimizador-pro' ), 'proteccion', 'opro-pr-vuln' ),
 				array( __( 'Correo del dominio: SPF, DKIM y DMARC', 'optimizador-pro' ), 'proteccion', 'opro-pr-domain' ),
-				array( __( 'Límite de intentos, dos pasos y dirección de ingreso', 'optimizador-pro' ), 'seguridad', 'opro-login' ),
+				array( __( 'Límite de intentos, dos pasos y dirección de ingreso', 'optimizador-pro' ), 'ingreso', 'opro-login' ),
 				array( __( 'Escáner de virus y código malicioso', 'optimizador-pro' ), 'seguridad', 'opro-scanner' ),
 				array( __( 'Comparar archivos con los originales', 'optimizador-pro' ), 'seguridad', 'opro-integrity' ),
-				array( __( 'Quién ingresó: registro de actividad', 'optimizador-pro' ), 'seguridad', 'opro-activity' ),
+				array( __( 'Quién ingresó: registro de actividad', 'optimizador-pro' ), 'ingreso', 'opro-activity' ),
 				array( __( 'Complementos por página: no cargar un plugin donde no se usa', 'optimizador-pro' ), 'peso', 'opro-assets' ),
 				array( __( 'Velocidad de visitantes reales', 'optimizador-pro' ), 'pagespeed', 'opro-rum-card' ),
 				array( __( 'Imágenes WebP y AVIF', 'optimizador-pro' ), 'imagenes', '' ),
@@ -1348,7 +1364,7 @@ class OPRO_Admin {
 			delete_transient( $notice_key );
 			echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $notice ) . '</p></div>';
 		}
-		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'registros', 'medicion', 'ajustes' );
+		$simple = array( 'piloto', 'visibilidad', 'crecer', 'aeo', 'imagenes', 'proteccion', 'ingreso', 'registros', 'actualizaciones', 'medicion', 'ajustes' );
 		$shown  = array();
 		$here   = '';
 		foreach ( self::sections() as $sk => $sec ) {
@@ -1409,7 +1425,15 @@ class OPRO_Admin {
 				self::render_autofix();
 				break;
 			case 'seguridad':
-				self::render_security();
+				self::render_inert( function () {
+					self::render_security();
+				} );
+				break;
+			case 'ingreso':
+				OPRO_Admin_Access::render();
+				break;
+			case 'actualizaciones':
+				OPRO_Admin_Updates::render();
 				break;
 			case 'medicion':
 				OPRO_Admin_Measure::render();
@@ -1456,6 +1480,19 @@ class OPRO_Admin {
 				self::render_panel();
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * Manda una pantalla codificada y el navegador la arma (v2.16). La pestaña Seguridad muestra fragmentos del código
+	 * sospechoso que encontró el escáner, y el filtro de algunos hostings toma esa página por un ataque y la reemplaza
+	 * por un error 404 propio.
+	 *
+	 * @param callable $render Función que imprime la pantalla.
+	 */
+	private static function render_inert( $render ) {
+		ob_start();
+		$render();
+		echo '<noscript><p>' . esc_html__( 'Esta pantalla necesita JavaScript.', 'optimizador-pro' ) . '</p></noscript><div id="opro-inert" data-html="' . esc_attr( base64_encode( (string) ob_get_clean() ) ) . '"></div>'; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 	}
 
 	/* =====================================================================
@@ -2135,6 +2172,12 @@ class OPRO_Admin {
 				}
 				if ( null === $r ) {
 					$r = OPRO_Admin_Pilot::op( $op, $id );
+				}
+				if ( null === $r ) {
+					$r = OPRO_Admin_Updates::op( $op, $id );
+				}
+				if ( null === $r ) {
+					$r = OPRO_Admin_Access::op( $op );
 				}
 				if ( null === $r ) {
 					$r = OPRO_Admin_AEO::op( $op, $id );
@@ -3044,7 +3087,7 @@ class OPRO_Admin {
 		if ( $msg ) {
 			set_transient( 'opro_success_' . get_current_user_id(), $msg, 300 );
 		}
-		wp_safe_redirect( add_query_arg( array( 'page' => self::SLUG, 'tab' => 'seguridad', 'updated' => 1 ), admin_url( 'admin.php' ) ) . '#opro-login' );
+		wp_safe_redirect( add_query_arg( array( 'page' => self::SLUG, 'tab' => 'ingreso', 'updated' => 1 ), admin_url( 'admin.php' ) ) . '#opro-login' );
 		exit;
 	}
 
@@ -3065,7 +3108,7 @@ class OPRO_Admin {
 	/**
 	 * Tarjetas de protección del ingreso y registro de actividad (pestaña Seguridad).
 	 */
-	private static function render_login_cards() {
+	public static function render_login_cards() {
 		$c        = OPRO_Login::config();
 		$off      = OPRO_Login::conflicts();
 		$locked   = OPRO_Login::locked();
@@ -3167,7 +3210,7 @@ class OPRO_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$filter = isset( $_GET['act'] ) && isset( $types[ sanitize_key( wp_unslash( $_GET['act'] ) ) ] ) ? sanitize_key( wp_unslash( $_GET['act'] ) ) : '';
 		$events = array_slice( OPRO_Activity::all( $filter ), 0, 100 );
-		$base   = add_query_arg( array( 'page' => self::SLUG, 'tab' => 'seguridad' ), admin_url( 'admin.php' ) );
+		$base   = add_query_arg( array( 'page' => self::SLUG, 'tab' => 'ingreso' ), admin_url( 'admin.php' ) );
 		?>
 		<div class="opro-card" id="opro-activity">
 			<h2><?php esc_html_e( 'Registro de actividad', 'optimizador-pro' ); ?></h2>
@@ -4144,7 +4187,6 @@ class OPRO_Admin {
 			</ol>
 		</details>
 
-		<?php self::render_login_cards(); ?>
 		<div class="opro-card" id="opro-integrity">
 			<h2><?php esc_html_e( 'Integridad de WordPress y plugins', 'optimizador-pro' ); ?></h2>
 			<p class="opro-muted"><?php esc_html_e( 'Compara cada archivo con el original de WordPress.org y lista lo que sobra: archivos dentro de wp-admin y wp-includes que no son de WordPress, y carpetas o archivos desconocidos en la raíz.', 'optimizador-pro' ); ?></p>

@@ -3,6 +3,16 @@
 	'use strict';
 	if (typeof OPRO === 'undefined') { return; }
 
+	// v2.16: la pantalla Seguridad llega codificada (algunos hostings la cortan por los fragmentos de código que muestra).
+	var inert = document.getElementById('opro-inert');
+	if (inert) {
+		var tpl = document.createElement('template');
+		tpl.innerHTML = new TextDecoder().decode(Uint8Array.from(atob(inert.getAttribute('data-html')), function (c) { return c.charCodeAt(0); }));
+		inert.replaceWith(tpl.content);
+		var goTo = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+		if (goTo) { goTo.scrollIntoView(); }
+	}
+
 	var toastTimer;
 	function toast(msg, isError) {
 		var t = document.getElementById('opro-toast');
@@ -628,7 +638,7 @@
 			if (op === 'watchdog') { progress(OPRO.i18n.asWatch); }
 			if (op === 'psi') { progress(OPRO.i18n.asPsi); }
 			if (op === 'heavy3p') { progress(OPRO.i18n.as3p); }
-			if (['trk_dedupe', 'url_fix', 'url_scan', 'trk_auto', 'trk_redetect', 'sk_off', 'capi_test', 'g_refresh', 'heal_run', 'phish_scan', 'domain', 'gsb', 'fw_test', 'headers_on', 'headers_off', 'headers_check', 'dns_check', 'dns_accept', 'phish_quar'].indexOf(op) > -1) { progress(OPRO.i18n.prBusy); }
+			if (['trk_dedupe', 'url_fix', 'url_scan', 'trk_auto', 'trk_redetect', 'sk_off', 'capi_test', 'g_refresh', 'heal_run', 'phish_scan', 'domain', 'gsb', 'fw_test', 'headers_on', 'headers_off', 'headers_check', 'dns_check', 'dns_accept', 'phish_quar', 'cu_check', 'cu_lock', 'su_back'].indexOf(op) > -1) { progress(OPRO.i18n.prBusy); }
 			post('opro_assist', { op: op, id: b.getAttribute('data-id') || '' }).then(function (r) {
 				progress(false);
 				var msg = OPRO.i18n.applyDone;
@@ -813,6 +823,7 @@
 			var box = b.closest('[data-form]');
 			var data = { op: b.getAttribute('data-op') };
 			box.querySelectorAll('[name]').forEach(function (el) {
+				if (el.name === 'action' || el.name === '_wpnonce') { return; }
 				if (el.type === 'radio') { if (el.checked) { data[el.name] = el.value; } return; }
 				if (el.type === 'checkbox') { data[el.name] = el.checked ? '1' : ''; return; }
 				data[el.name] = el.value;
@@ -1361,5 +1372,35 @@
 		});
 		tcards.forEach(function (c) { c.querySelector('input').addEventListener('change', tcount); });
 		tcount();
+	}
+
+	/* v2.16: destrabar actualizaciones y vista previa del ingreso. */
+	document.querySelectorAll('.opro-up-unlock').forEach(function (b) {
+		b.addEventListener('click', function () {
+			var box = document.getElementById('opro-up-pass');
+			box.querySelector('[name=id]').value = b.getAttribute('data-const');
+			box.hidden = false;
+			document.getElementById('opro-up-pwd').focus();
+		});
+	});
+	var acForm = document.getElementById('opro-ac-form');
+	if (acForm) {
+		var acTimer, acShow = function () { HTMLFormElement.prototype.submit.call(acForm); };
+		var acSoon = function () { clearTimeout(acTimer); acTimer = setTimeout(acShow, 350); };
+		acForm.addEventListener('input', acSoon);
+		acForm.addEventListener('change', acSoon);
+		acForm.addEventListener('submit', function (e) { e.preventDefault(); acSoon(); });
+		acForm.querySelectorAll('.opro-media').forEach(function (b) {
+			b.addEventListener('click', function () {
+				var f = window.wp && wp.media && wp.media({ library: { type: 'image' }, multiple: false });
+				if (!f) { return; }
+				f.on('select', function () {
+					document.getElementById(b.getAttribute('data-to')).value = f.state().get('selection').first().get('url');
+					acSoon();
+				});
+				f.open();
+			});
+		});
+		acShow();
 	}
 })();

@@ -42,6 +42,8 @@ class OPRO_Activity {
 			'login_fail'   => array( __( 'Intento fallido', 'optimizador-pro' ), 'warn' ),
 			'lockout'      => array( __( 'IP bloqueada', 'optimizador-pro' ), 'fail' ),
 			'2fa_fail'     => array( __( 'Código de 2 pasos incorrecto', 'optimizador-pro' ), 'warn' ),
+			'google'       => array( __( 'Google vinculado', 'optimizador-pro' ), 'ok' ),
+			'unlock'       => array( __( 'Se destrabó wp-config.php', 'optimizador-pro' ), 'warn' ),
 			'2fa_on'       => array( __( '2 pasos activado', 'optimizador-pro' ), 'ok' ),
 			'2fa_off'      => array( __( '2 pasos desactivado', 'optimizador-pro' ), 'warn' ),
 			'new_ip'       => array( __( 'Administrador desde IP nueva', 'optimizador-pro' ), 'info' ),

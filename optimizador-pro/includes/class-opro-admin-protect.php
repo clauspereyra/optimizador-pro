@@ -116,7 +116,8 @@ class OPRO_Admin_Protect {
 		self::render_mail();
 		self::render_headers( $hs, $fw );
 		self::render_vulns( $vu );
-		self::render_updates();
+		// v2.16: las actualizaciones tienen su propia pestaña; el enlace de siempre sigue llevando a algo.
+		echo '<div class="opro-card" id="opro-pr-updates"><h2>' . esc_html__( 'Actualizaciones', 'optimizador-pro' ) . ' <a class="button" href="' . esc_url( add_query_arg( array( 'page' => OPRO_Admin::SLUG, 'tab' => 'actualizaciones' ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'Abrir', 'optimizador-pro' ) . '</a></h2><p class="opro-muted">' . esc_html__( 'Automáticas, a mano o congeladas, en general y por plugin, con vuelta atrás si algo se rompe.', 'optimizador-pro' ) . '</p></div>';
 		self::render_phishing();
 		self::render_domain();
 		self::render_remote();
@@ -144,7 +145,7 @@ class OPRO_Admin_Protect {
 			array( OPRO_Mailguard::active(), __( 'Guardián de correos', 'optimizador-pro' ), __( 'Registra lo que envía el sitio y retiene el spam.', 'optimizador-pro' ), '#opro-pr-mail', '' ),
 			array( OPRO_Shield::bl_on(), __( 'Listas negras públicas', 'optimizador-pro' ), __( 'Redes de spammers y delincuentes bloqueadas de entrada.', 'optimizador-pro' ), '', 'sh_bl_on' ),
 			array( OPRO_Settings::on( 'self_heal' ), __( 'Autorreparación del diseño', 'optimizador-pro' ), __( 'Cada hora revisa que no falten estilos por la caché y lo arregla solo.', 'optimizador-pro' ), '', 'vg_selfheal' ),
-			array( $lg_on, __( 'Protección del ingreso', 'optimizador-pro' ), __( 'Límite de intentos de contraseña.', 'optimizador-pro' ), add_query_arg( array( 'page' => OPRO_Admin::SLUG, 'tab' => 'seguridad' ), admin_url( 'admin.php' ) ), '' ),
+			array( $lg_on, __( 'Protección del ingreso', 'optimizador-pro' ), __( 'Límite de intentos de contraseña.', 'optimizador-pro' ), add_query_arg( array( 'page' => OPRO_Admin::SLUG, 'tab' => 'ingreso' ), admin_url( 'admin.php' ) ), '' ),
 			array( $su['auto'], __( 'Actualizaciones automáticas con red', 'optimizador-pro' ), __( 'De noche actualiza plugins y temas de a uno, revisa el sitio y vuelve atrás si algo se rompe.', 'optimizador-pro' ), '', 'su_auto_on' ),
 			array( $lg['force_2fa'] || ! empty( $lof['2fa'] ), __( 'Dos pasos obligatorios para administradores', 'optimizador-pro' ), __( 'Con la contraseña sola no alcanza para entrar. Cada administrador tiene 7 días para activarla.', 'optimizador-pro' ), '', 'vg_2fa' ),
 			array( $lg['pwned'], __( 'Contraseñas filtradas', 'optimizador-pro' ), __( 'Avisa si alguien del equipo usa una contraseña robada en otro sitio. La contraseña nunca sale del servidor.', 'optimizador-pro' ), '', 'vg_pwned' ),
@@ -565,54 +566,6 @@ class OPRO_Admin_Protect {
 	}
 
 	/**
-	 * Actualizaciones con red de seguridad (v2.13).
-	 */
-	private static function render_updates() {
-		$c   = OPRO_Safeup::config();
-		$av  = OPRO_Safeup::available();
-		$can = OPRO_Safeup::can_run();
-		echo '<div class="opro-card" id="opro-pr-updates"><h2>' . esc_html__( 'Actualizar con red de seguridad', 'optimizador-pro' ) . '</h2>';
-		echo '<p class="opro-muted">' . esc_html__( 'Copia la base, guarda la versión anterior, actualiza de a uno y mira la portada, el ingreso, la tienda, las últimas páginas y el panel. Si algo dejó de andar, repone la versión anterior sola. No detecta todo: un botón que dejó de responder o un detalle de diseño hay que mirarlo.', 'optimizador-pro' ) . '</p>';
-		if ( is_wp_error( $can ) ) {
-			echo '<p class="opro-warning-text">' . esc_html( $can->get_error_message() ) . '</p></div>';
-			return;
-		}
-		if ( ! $av ) {
-			echo '<p class="opro-good">✓ ' . esc_html__( 'Plugins y temas al día.', 'optimizador-pro' ) . '</p>';
-		} else {
-			echo '<table class="opro-suggest"><tbody>';
-			foreach ( $av as $k => $it ) {
-				echo '<tr><td><strong>' . esc_html( $it['name'] ) . '</strong> <span class="opro-muted">' . esc_html( ( 'theme' === $it['type'] ? __( 'tema', 'optimizador-pro' ) : __( 'plugin', 'optimizador-pro' ) ) . ' · ' . $it['from'] . ' → ' . $it['to'] ) . '</span>' . ( $it['vuln'] ? ' <span class="opro-badge badge-fail">' . esc_html__( 'corrige una falla de seguridad', 'optimizador-pro' ) . '</span>' : '' ) . ( $it['bad'] ? ' <span class="opro-badge badge-warn">' . esc_html__( 'esta versión rompió el sitio', 'optimizador-pro' ) . '</span>' : '' ) . '</td><td class="opro-actions"><button type="button" class="button button-small opro-loop" data-start="su_start" data-op="su_step" data-id="' . esc_attr( $k ) . '">' . esc_html( $it['bad'] ? __( 'Probar de nuevo', 'optimizador-pro' ) : __( 'Actualizar', 'optimizador-pro' ) ) . '</button></td></tr>';
-			}
-			echo '</tbody></table>';
-			if ( count( $av ) > 1 ) {
-				echo '<p><button type="button" class="button button-primary opro-loop" data-start="su_start" data-op="su_step" data-id="">' . esc_html__( 'Actualizar todo con red', 'optimizador-pro' ) . '</button></p>';
-			}
-		}
-		echo '<div data-form="su"><p><label><input type="checkbox" name="su_auto" value="1" ' . checked( $c['auto'], 1, false ) . '> ' . esc_html__( 'Hacerlo solo, de madrugada', 'optimizador-pro' ) . '</label></p><p>' . esc_html__( 'Esperar', 'optimizador-pro' ) . ' <input type="number" class="small-text" min="0" max="14" name="su_wait" value="' . esc_attr( $c['wait'] ) . '"> ' . esc_html__( 'días desde que sale cada versión, por si trae errores. Las que corrigen una falla de seguridad no esperan.', 'optimizador-pro' ) . '</p><p><button type="button" class="button opro-pr-save" data-op="su_save">' . esc_html__( 'Guardar', 'optimizador-pro' ) . '</button></p></div>';
-		$l = OPRO_Safeup::entries();
-		if ( $l ) {
-			$st = array(
-				'ok'     => array( 'badge-ok', __( 'Actualizado', 'optimizador-pro' ) ),
-				'warn'   => array( 'badge-warn', __( 'Actualizado sin poder revisar', 'optimizador-pro' ) ),
-				'rolled' => array( 'badge-warn', __( 'Volvió atrás solo', 'optimizador-pro' ) ),
-				'back'   => array( 'badge-info', __( 'Vuelto atrás a mano', 'optimizador-pro' ) ),
-				'error'  => array( 'badge-fail', __( 'Falló', 'optimizador-pro' ) ),
-			);
-			echo '<details><summary><strong>' . esc_html__( 'Últimas actualizaciones', 'optimizador-pro' ) . '</strong></summary><table class="opro-suggest"><tbody>';
-			foreach ( array_slice( $l, 0, 20 ) as $e ) {
-				echo '<tr><td class="opro-muted" style="white-space:nowrap">' . esc_html( self::dt( $e['time'] ) ) . '</td><td><strong>' . esc_html( $e['name'] ) . '</strong> ' . esc_html( $e['from'] === $e['to'] ? $e['from'] : $e['from'] . ' → ' . $e['to'] ) . ' <span class="opro-badge ' . esc_attr( $st[ $e['status'] ][0] ) . '">' . esc_html( $st[ $e['status'] ][1] ) . '</span>' . ( $e['p'] ? '<br><span class="opro-muted">' . esc_html( implode( ' ', $e['p'] ) ) . '</span>' : '' ) . '</td><td class="opro-actions">';
-				if ( in_array( $e['status'], array( 'ok', 'warn' ), true ) && OPRO_Safeup::kept( $e ) ) {
-					echo self::btn( 'su_back', __( 'Volver a la anterior', 'optimizador-pro' ), $e['id'], __( 'Se reponen los archivos de la versión anterior. La base de datos no se toca. ¿Continuar?', 'optimizador-pro' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-				}
-				echo '</td></tr>';
-			}
-			echo '</tbody></table></details>';
-		}
-		echo '</div>';
-	}
-
-	/**
 	 * Phishing y lista negra de Google.
 	 */
 	private static function render_phishing() {
@@ -886,14 +839,14 @@ class OPRO_Admin_Protect {
 			case 'su_step':
 				return current_user_can( 'update_plugins' ) ? OPRO_Safeup::step() : new WP_Error( 'opro', __( 'Sin permisos.', 'optimizador-pro' ) );
 			case 'su_save':
-				OPRO_Safeup::save( array( 'auto' => (bool) $post( 'su_auto' ), 'wait' => (int) $post( 'su_wait' ) ) );
+				OPRO_Updates::save( array( 'plugins' => $post( 'su_auto' ) ? 'on' : 'wp', 'themes' => $post( 'su_auto' ) ? 'on' : 'wp', 'wait' => (int) $post( 'su_wait' ) ) );
 				return array( 'changed' => array( __( 'Guardado.', 'optimizador-pro' ) ) );
 			case 'su_auto_on':
 				$r = OPRO_Safeup::can_run();
 				if ( is_wp_error( $r ) ) {
 					return $r;
 				}
-				OPRO_Safeup::save( array( 'auto' => 1 ) );
+				OPRO_Updates::save( array( 'plugins' => 'on', 'themes' => 'on' ) );
 				return array( 'changed' => array( __( 'Encendidas: empiezan esta madrugada. Te llega un correo solo si alguna vuelve atrás.', 'optimizador-pro' ) ) );
 			case 'su_back':
 			case 'it_fix':

@@ -736,7 +736,7 @@ class OPRO_Onboarding {
 					$steps['login']['actions'][] = array(
 						'type'  => 'link',
 						'label' => __( 'Activar el límite', 'optimizador-pro' ),
-						'url'   => self::tab_url( 'seguridad', 'opro-login' ),
+						'url'   => self::tab_url( 'ingreso', 'opro-login' ),
 					);
 				}
 				if ( ! $my2 ) {
@@ -1069,6 +1069,40 @@ class OPRO_Onboarding {
 					'el'    => '#opro-history',
 					'title' => __( 'Historial y deshacer', 'optimizador-pro' ),
 					'text'  => __( 'Cada cambio automático queda acá con su botón "Deshacer". Si después cambiaste lo mismo a mano, se respeta tu edición.', 'optimizador-pro' ),
+				),
+			),
+			'actualizaciones' => array(
+				array(
+					'el'    => '#opro-up-blocks',
+					'title' => __( 'Si no aparece nada para actualizar', 'optimizador-pro' ),
+					'text'  => __( 'Acá figura qué lo bloquea y quién lo puso: el hosting, un plugin o el tema. Lo que se puede destrabar desde el panel tiene botón.', 'optimizador-pro' ),
+				),
+				array(
+					'el'    => '#opro-up-rules',
+					'title' => __( 'Regla general', 'optimizador-pro' ),
+					'text'  => __( 'Todo automático, todo a mano o lo que diga WordPress, con la hora y los días que elijas.', 'optimizador-pro' ),
+				),
+				array(
+					'el'    => '#opro-up-items',
+					'title' => __( 'Uno por uno', 'optimizador-pro' ),
+					'text'  => __( 'Las excepciones: un plugin que siempre se actualiza solo, otro que solo tocás vos y otro que queda congelado.', 'optimizador-pro' ),
+				),
+			),
+			'ingreso'        => array(
+				array(
+					'el'    => '#opro-ac-design',
+					'title' => __( 'Diseño', 'optimizador-pro' ),
+					'text'  => __( 'Logo, colores, imagen y textos. La vista previa cambia mientras editás y nada se publica hasta guardar.', 'optimizador-pro' ),
+				),
+				array(
+					'el'    => '#opro-ac-google',
+					'title' => __( 'Google', 'optimizador-pro' ),
+					'text'  => __( 'Para entrar con la cuenta de Google. Solo entran quienes ya tienen usuario en el sitio.', 'optimizador-pro' ),
+				),
+				array(
+					'el'    => '#opro-login',
+					'title' => __( 'Protección', 'optimizador-pro' ),
+					'text'  => __( 'Límite de intentos, dos pasos y dirección de ingreso propia. Antes estaba en Seguridad.', 'optimizador-pro' ),
 				),
 			),
 			'seguridad'      => array(

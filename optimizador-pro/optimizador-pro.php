@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.15.0
+ * Version:           2.16.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.15.0' );
+define( 'OPRO_VERSION', '2.16.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -44,7 +44,7 @@ spl_autoload_register( 'opro_autoload' );
 // una consulta en vez de unas 16 (sin caché de objetos, WordPress buscaba cada opción inexistente por separado).
 if ( function_exists( 'wp_prime_option_caches' ) ) {
 	wp_prime_option_caches(
-		array( 'opro_fw', 'opro_bl_on', 'opro_fw_bans', 'opro_schema_extra', 'opro_consent', 'opro_login', 'opro_pagecache', 'opro_webp', 'opro_mr_moves_on', 'opro_tracking', 'opro_antispam', 'opro_mailguard', 'opro_force_https', 'opro_redirects', 'opro_verify', 'opro_snippets', 'opro_db_version', 'opro_ts_broken', 'opro_seo_home', 'opro_gfonts', 'opro_gfonts_queue', 'opro_gfonts_failed', 'opro_csp', 'opro_safeup', 'opro_hsts_since', 'opro_assets' )
+		array( 'opro_fw', 'opro_bl_on', 'opro_fw_bans', 'opro_schema_extra', 'opro_consent', 'opro_login', 'opro_pagecache', 'opro_webp', 'opro_mr_moves_on', 'opro_tracking', 'opro_antispam', 'opro_mailguard', 'opro_force_https', 'opro_redirects', 'opro_verify', 'opro_snippets', 'opro_db_version', 'opro_ts_broken', 'opro_seo_home', 'opro_gfonts', 'opro_gfonts_queue', 'opro_gfonts_failed', 'opro_csp', 'opro_safeup', 'opro_hsts_since', 'opro_assets', 'opro_updates', 'opro_access' )
 	);
 }
 
@@ -292,9 +292,22 @@ function opro_bootstrap() {
 	);
 	add_action( 'opro_integrity_step', array( 'OPRO_Integrity', 'step' ) );
 	add_action( 'opro_daily', array( 'OPRO_Firewall', 'hsts_daily' ), 60 );
-	if ( $has( 'opro_safeup', 'auto' ) ) {
-		add_filter( 'auto_update_plugin', array( 'OPRO_Safeup', 'hold_auto' ), 99, 2 );
-		add_filter( 'auto_update_theme', array( 'OPRO_Safeup', 'hold_auto' ), 99, 2 );
+	// v2.16: control de actualizaciones, diseño del ingreso e ingreso con Google.
+	if ( ! $visit && OPRO_Updates::managed() ) {
+		OPRO_Updates::init();
+	}
+	if ( get_option( 'opro_access' ) ) {
+		add_action( 'login_init', array( 'OPRO_Access', 'login_init' ) );
+		if ( $has( 'opro_access', 'days' ) ) {
+			add_filter( 'auth_cookie_expiration', array( 'OPRO_Access', 'session' ), 99, 3 );
+		}
+		if ( $has( 'opro_access', 'google' ) ) {
+			if ( isset( $_GET['opro_google'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Se verifica adentro.
+				add_action( 'init', array( 'OPRO_Access', 'google' ), 5 );
+			}
+			add_action( 'show_user_profile', array( 'OPRO_Access', 'profile' ) );
+			add_action( 'personal_options_update', array( 'OPRO_Access', 'profile_save' ) );
+		}
 	}
 	add_action( 'admin_post_opro_restorer', array( 'OPRO_Remote', 'download_restorer' ) );
 	// v1.4: medición (Analytics, Meta, eventos) y estadísticas en el escritorio.

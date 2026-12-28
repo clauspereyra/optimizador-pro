@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.18.0
+Stable tag: 2.18.1
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,10 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.18.1 =
+* Arreglo: el límite de visitas del firewall guardaba un archivo por visitante y podía agotar los inodos del hosting. Ahora usa menos de 200 archivos en total, y los viejos se borran solos después de actualizar.
+* Nuevo: Espacio muestra y borra esos contadores viejos.
 
 = 2.18.0 =
 * Nuevo: pestaña Base de datos, en Herramientas. Limpia revisiones viejas, borradores automáticos, spam, papelera, pingbacks, datos huérfanos, datos temporales, tareas viejas y carritos vencidos. Los pedidos de WooCommerce no se tocan.

@@ -41,6 +41,7 @@ function opro_uninstall_site() {
 	wp_clear_scheduled_hook( 'opro_pagecache_gc' );
 	wp_clear_scheduled_hook( 'opro_watchdog' );
 	wp_clear_scheduled_hook( 'opro_daily' );
+	wp_clear_scheduled_hook( 'opro_fw_sweep' );
 	wp_clear_scheduled_hook( 'opro_space_step' );
 	wp_clear_scheduled_hook( 'opro_db_step' );
 	wp_clear_scheduled_hook( 'opro_backup_step' );

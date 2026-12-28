@@ -673,35 +673,92 @@ class OPRO_Firewall {
 		if ( ! $dir ) {
 			return 0;
 		}
-		$file = $dir . $kind . '-' . md5( $ip . wp_salt( 'nonce' ) ) . '.txt';
-		$data = @file_get_contents( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$p    = $data ? array_map( 'intval', explode( '|', $data ) ) : array();
-		if ( 3 === count( $p ) && $p[0] === $slot ) {
-			$n    = $p[1] + 1;
-			$prev = $p[2];
-		} elseif ( 3 === count( $p ) && $p[0] === $slot - 1 ) {
-			$n    = 1;
-			$prev = $p[1];
-		} else {
-			$n    = 1;
-			$prev = 0;
+		// v2.18.1: 64 archivos fijos por tipo, compartidos entre las IP. Antes era un archivo por visitante y llenaba los inodos.
+		$id = md5( $ip . wp_salt( 'nonce' ) );
+		$fh = @fopen( $dir . 'c-' . $kind . '-' . ( hexdec( substr( $id, 0, 2 ) ) % 64 ) . '.dat', 'c+b' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( ! $fh ) {
+			return 0;
 		}
-		@file_put_contents( $file, $slot . '|' . $n . '|' . $prev, LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		flock( $fh, LOCK_EX );
+		$n    = 1;
+		$prev = 0;
+		$out  = '';
+		foreach ( explode( "\n", (string) stream_get_contents( $fh ) ) as $line ) {
+			$p = explode( '|', $line );
+			if ( 4 !== count( $p ) || (int) $p[1] < $slot - 1 ) {
+				continue; // Vencido: no se vuelve a escribir.
+			}
+			if ( $p[0] !== $id ) {
+				$out .= $line . "\n";
+			} elseif ( (int) $p[1] === $slot ) {
+				$n    = (int) $p[2] + 1;
+				$prev = (int) $p[3];
+			} else {
+				$prev = (int) $p[2];
+			}
+		}
+		ftruncate( $fh, 0 );
+		rewind( $fh );
+		@fwrite( $fh, $out . $id . '|' . $slot . '|' . $n . '|' . $prev . "\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		flock( $fh, LOCK_UN );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		return (int) ceil( $n + $prev * $frac );
 	}
 
 	/**
-	 * Borra contadores viejos (tarea diaria).
+	 * Contadores de antes de la 2.18.1 (uno por visitante) que quedan en el servidor.
+	 *
+	 * @return string[]
 	 */
-	public static function gc() {
+	public static function stale() {
 		$dir = self::counter_dir();
-		if ( $dir ) {
-			foreach ( (array) glob( $dir . '*.txt' ) as $f ) {
-				if ( filemtime( $f ) < time() - HOUR_IN_SECONDS ) {
-					@unlink( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
-				}
+		$out = array();
+		foreach ( $dir ? (array) @scandir( $dir ) : array() as $f ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( preg_match( '/^[a-z0-9]+-[a-f0-9]{32}\.txt$/', (string) $f ) ) {
+				$out[] = $dir . $f;
 			}
 		}
+		return $out;
+	}
+
+	/**
+	 * Los borra, por tandas.
+	 *
+	 * @param int $secs Segundos como mucho.
+	 * @return array [ ¿quedan?, bytes, archivos ]
+	 */
+	public static function sweep( $secs = 15 ) {
+		$end = microtime( true ) + $secs;
+		$out = array( false, 0, 0 );
+		foreach ( self::stale() as $f ) {
+			if ( microtime( true ) > $end ) {
+				$out[0] = true;
+				break;
+			}
+			$s = (int) @filesize( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( @unlink( $f ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+				$out[1] += $s;
+				$out[2]++;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Lo mismo después de actualizar el plugin, encadenado hasta terminar.
+	 */
+	public static function sweep_cron() {
+		$r = self::sweep( 20 );
+		if ( $r[0] && $r[2] ) {
+			wp_schedule_single_event( time() + 60, 'opro_fw_sweep' );
+		}
+	}
+
+	/**
+	 * Limpieza diaria.
+	 */
+	public static function gc() {
+		self::sweep( 20 );
 		$bans = self::bans();
 		foreach ( $bans as $ip => $b ) {
 			if ( $b['until'] < time() - DAY_IN_SECONDS ) {

@@ -379,6 +379,7 @@ class OPRO_Space {
 			}
 		};
 		$add( 'orphans', __( 'Restos de copias que se cortaron', 'optimizador-pro' ), __( 'Pedazos que quedaron de copias de Optimizador Pro sin terminar. No sirven para restaurar.', 'optimizador-pro' ), $sum( self::orphans() ), true );
+		$add( 'counters', __( 'Contadores viejos del firewall', 'optimizador-pro' ), __( 'Un archivo por visitante, de versiones de Optimizador Pro anteriores a la 2.18.1. Ya no se usan.', 'optimizador-pro' ), $sum( OPRO_Firewall::stale() ), true );
 		$m = array( 0, 0 );
 		foreach ( self::cache_dirs() as $d => $skip ) {
 			$x    = self::measure( $d, $skip );
@@ -552,6 +553,12 @@ class OPRO_Space {
 			$site = trailingslashit( wp_normalize_path( (string) realpath( ABSPATH ) ) );
 			if ( $all || 'orphans' === $key ) {
 				self::drop( self::orphans(), $n );
+			}
+			if ( $all || 'counters' === $key ) {
+				$x     = OPRO_Firewall::sweep( 10 );
+				$ok    = ! $x[0] || ! $x[2]; // Si no pudo borrar ninguno, no se insiste.
+				$n[0] += $x[1];
+				$n[1] += $x[2];
 			}
 			if ( ( $all || 'logs' === $key ) && $last ) {
 				self::drop(

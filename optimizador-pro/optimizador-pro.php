@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.18.0
+ * Version:           2.18.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.18.0' );
+define( 'OPRO_VERSION', '2.18.1' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );
@@ -283,6 +283,7 @@ function opro_bootstrap() {
 	// v2.13: actualizaciones con red, comparación con los originales y HSTS gradual.
 	add_action( 'opro_daily', array( 'OPRO_Safeup', 'daily' ), 60 );
 	add_action( 'opro_daily', array( 'OPRO_Space', 'daily' ), 70 ); // v2.17: espacio en el hosting.
+	add_action( 'opro_fw_sweep', array( 'OPRO_Firewall', 'sweep_cron' ) ); // v2.18.1.
 	add_action( 'opro_daily', array( 'OPRO_DB', 'daily' ), 80 ); // v2.18: limpieza de la base.
 	add_action( 'opro_db_step', array( 'OPRO_DB', 'cron' ) );
 	add_action( 'opro_space_step', array( 'OPRO_Space', 'cron' ) );
@@ -418,6 +419,10 @@ function opro_maybe_upgrade() {
 	// Se marca primero: si algo falla, no se repite en cada visita.
 	update_option( 'opro_db_version', OPRO_VERSION, true );
 	try {
+		if ( '' !== $from && version_compare( $from, '2.18.1', '<' ) ) {
+			// Los contadores del firewall, uno por visitante: se borran en una tarea programada.
+			wp_schedule_single_event( time() + 30, 'opro_fw_sweep' );
+		}
 		if ( '' === $from || version_compare( $from, '2.9.1', '<' ) ) {
 			// La caché propia: nueva configuración (IP bloqueadas, encabezados, dominio) y advanced-cache.php nuevo.
 			if ( OPRO_Cache::own_enabled() ) {
@@ -472,6 +477,7 @@ function opro_deactivate() {
 	wp_clear_scheduled_hook( 'opro_monitor_check' );
 	wp_clear_scheduled_hook( 'opro_watchdog' );
 	wp_clear_scheduled_hook( 'opro_daily' );
+	wp_clear_scheduled_hook( 'opro_fw_sweep' );
 	wp_clear_scheduled_hook( 'opro_backup_step' );
 	wp_clear_scheduled_hook( 'opro_remote_step' );
 	wp_clear_scheduled_hook( 'opro_safeup_next' );

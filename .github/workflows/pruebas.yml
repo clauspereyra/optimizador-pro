@@ -87,6 +87,8 @@ jobs:
         run: bash pruebas/control.sh
       - name: Espacio en el hosting y disco lleno
         run: bash pruebas/espacio.sh
+      - name: Contadores del firewall
+        run: bash pruebas/contadores.sh
       - name: Limpieza de la base de datos
         run: bash pruebas/base.sh
       - name: Visitantes reales, complementos por página y menú

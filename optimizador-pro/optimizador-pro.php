@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Optimizador Pro
  * Description:       Sistema unificado de velocidad, SEO, GEO, analítica y seguridad para WordPress (Elementor + Astra + LiteSpeed): auditoría, plan de acción, arreglos automáticos con deshacer, gestor de código (HTML/CSS/JS), SEO propio, peso de plugins, escáner de malware, integridad, blindaje y monitor de cambios.
- * Version:           2.18.1
+ * Version:           2.19.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Condimo
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OPRO_VERSION', '2.18.1' );
+define( 'OPRO_VERSION', '2.19.0' );
 define( 'OPRO_FILE', __FILE__ );
 define( 'OPRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OPRO_URL', plugin_dir_url( __FILE__ ) );

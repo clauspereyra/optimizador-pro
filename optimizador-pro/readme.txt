@@ -3,7 +3,7 @@ Contributors: condimo
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.18.1
+Stable tag: 2.19.0
 License: GPLv2 or later
 
 Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensada para Elementor + Astra + LiteSpeed Cache.
@@ -24,6 +24,11 @@ Auditoría de velocidad, SEO, GEO, analítica y seguridad para WordPress, pensad
 4. Empezá por los problemas de impacto crítico y alto. Después de cada cambio, purgá la caché y volvé a analizar.
 
 == Changelog ==
+
+= 2.19.0 =
+* Nuevo: "Qué frena el puntaje", en Velocidad → PageSpeed. Dice cuántos puntos se pierden en cada métrica, por qué, qué plugin, archivo o servicio lo causa y qué activar para arreglarlo.
+* Nuevo: se puede medir cualquier página, no solo el inicio, y compara con la medición anterior.
+* Arreglo: el elemento principal (LCP) no aparecía con el informe actual de Google (Lighthouse 13).
 
 = 2.18.1 =
 * Arreglo: el límite de visitas del firewall guardaba un archivo por visitante y podía agotar los inodos del hosting. Ahora usa menos de 200 archivos en total, y los viejos se borran solos después de actualizar.

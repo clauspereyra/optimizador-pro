@@ -221,3 +221,24 @@ button.opro-score:hover { box-shadow: 0 0 0 2px var(--opro-accent); }
 	#opro-db-tables td:first-child { flex: 0 0 100%; }
 	#opro-db-tables td[data-t]::before { content: attr(data-t) " "; color: var(--opro-muted); }
 }
+
+/* v2.19: qué frena el puntaje. */
+.opro-why > summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font-size: 15px; }
+.opro-why-num { flex: none; min-width: 56px; padding: 8px 6px; border-radius: 12px; font-size: 26px; font-weight: 700; line-height: 1; text-align: center; box-sizing: border-box; }
+.opro-why-num.is-good { background: var(--opro-good-bg); color: var(--opro-good); }
+.opro-why-num.is-mid { background: var(--opro-mid-bg); color: var(--opro-mid); }
+.opro-why-num.is-bad { background: var(--opro-bad-bg); color: var(--opro-bad); }
+.opro-why-bars { margin: 18px 0 4px; max-width: 720px; }
+.opro-why-bars li { display: grid; grid-template-columns: 40px minmax(60px, 1fr) 70px 120px; gap: 12px; align-items: center; margin: 0 0 8px; }
+.opro-why-bar { height: 8px; border-radius: 4px; background: var(--opro-bad-bg); overflow: hidden; }
+.opro-why-bar i { display: block; height: 100%; background: var(--opro-accent); }
+.opro-why-m { border-top: 1px solid var(--opro-border); margin-top: 18px; padding-top: 4px; max-width: 860px; }
+.opro-why-list { margin: 10px 0 0 20px; }
+.opro-why-list > li { margin-bottom: 18px; padding-left: 4px; }
+.opro-why-list p { margin: 4px 0; }
+.opro-why-who { margin: 8px 0; }
+.opro-why-who li { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 6px 10px; background: var(--opro-soft); border-radius: 6px; overflow-wrap: anywhere; }
+.opro-why-who li + li { margin-top: 4px; }
+.opro-why-page { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.opro-why-page input[type=url] { flex: 1; min-width: 180px; max-width: 420px; }
+@media (max-width: 782px) { .opro-why-bars li { grid-template-columns: 36px 1fr auto; } .opro-why-bars li > :last-child { grid-column: 2 / -1; margin-top: -6px; } }

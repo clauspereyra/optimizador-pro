@@ -47,7 +47,7 @@ class OPRO_PageSpeed {
 			$endpoint .= '&key=' . rawurlencode( $key );
 		}
 
-		$res = wp_remote_get( $endpoint, array( 'timeout' => 60 ) );
+		$res = wp_remote_get( $endpoint, array( 'timeout' => 90 ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -56,13 +56,13 @@ class OPRO_PageSpeed {
 		if ( 200 !== $code || ! is_array( $body ) ) {
 			$msg = ( is_array( $body ) && isset( $body['error']['message'] ) ) ? $body['error']['message'] : 'HTTP ' . $code;
 			if ( 429 === $code ) {
-				$msg = __( 'Se alcanzó el límite de consultas gratuitas de Google. Cargá una clave de API gratuita en Ajustes.', 'optimizador-pro' );
+				$msg = __( 'Google no deja medir sin clave (el cupo compartido se agota enseguida). Cargá una clave de API gratuita en Ajustes: la misma sirve para todos tus sitios.', 'optimizador-pro' );
 			}
 			return new WP_Error( 'opro_psi', $msg );
 		}
 
 		$lh     = isset( $body['lighthouseResult'] ) ? $body['lighthouseResult'] : array();
-		$audits = isset( $lh['audits'] ) ? $lh['audits'] : array();
+		$audits = isset( $lh['audits'] ) && is_array( $lh['audits'] ) ? $lh['audits'] : array();
 
 		$scores = array();
 		foreach ( array( 'performance', 'accessibility', 'best-practices', 'seo' ) as $cat ) {
@@ -157,6 +157,10 @@ class OPRO_PageSpeed {
 			}
 		}
 
+		$why = OPRO_Why::facts( $lh, $url );
+		if ( '' === $lcp_el && ! empty( $why['lcp'] ) ) {
+			$lcp_el = $why['lcp'][0]; // Desde Lighthouse 13 viene en otra auditoría.
+		}
 		$result = array(
 			'time'    => time(),
 			'url'     => $url,
@@ -166,7 +170,16 @@ class OPRO_PageSpeed {
 			'overall' => isset( $body['loadingExperience']['overall_category'] ) ? $body['loadingExperience']['overall_category'] : '',
 			'opps'    => array_slice( $opps, 0, 10 ),
 			'lcp_el'  => mb_substr( (string) $lcp_el, 0, 400 ),
+			'why'     => $why,
 		);
+		$before = OPRO_Why::results( $url );
+		if ( isset( $before[ $strategy ]['scores']['performance'] ) ) {
+			$result['prev'] = (int) $before[ $strategy ]['scores']['performance'];
+		}
+		if ( ! OPRO_Why::is_home( $url ) ) {
+			OPRO_Why::keep( $url, $strategy, $result );
+			return $result;
+		}
 
 		$saved              = self::saved();
 		$saved[ $strategy ] = $result;

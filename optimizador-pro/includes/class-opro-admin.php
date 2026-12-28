@@ -455,7 +455,8 @@ class OPRO_Admin {
 			@set_time_limit( 100 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, Squiz.PHP.DiscouragedFunctions.Discouraged
 		}
 		$strategy = ( isset( $_POST['strategy'] ) && 'desktop' === $_POST['strategy'] ) ? 'desktop' : 'mobile';
-		$result   = OPRO_PageSpeed::run( $strategy );
+		$page     = OPRO_Why::page( isset( $_POST['url'] ) ? sanitize_text_field( wp_unslash( $_POST['url'] ) ) : '' );
+		$result   = OPRO_PageSpeed::run( $strategy, $page );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 500 );
 		}
@@ -4491,7 +4492,9 @@ class OPRO_Admin {
 	 * Pestaña PageSpeed.
 	 */
 	private static function render_pagespeed() {
-		$saved = OPRO_PageSpeed::saved();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Solo elige qué medición mostrar.
+		$page  = OPRO_Why::page( isset( $_GET['pagina'] ) ? sanitize_text_field( wp_unslash( $_GET['pagina'] ) ) : '' );
+		$saved = OPRO_Why::results( $page );
 		$names = array(
 			'performance'    => __( 'Rendimiento', 'optimizador-pro' ),
 			'accessibility'  => __( 'Accesibilidad', 'optimizador-pro' ),
@@ -4501,10 +4504,11 @@ class OPRO_Admin {
 		?>
 		<div class="opro-hero">
 			<div>
-				<h2><?php esc_html_e( 'PageSpeed Insights (Google)', 'optimizador-pro' ); ?></h2>
-				<p><?php esc_html_e( 'El mismo análisis de pagespeed.web.dev, guardado acá para comparar. El puntaje varía entre mediciones: corrélo 2–3 veces antes de sacar conclusiones.', 'optimizador-pro' ); ?></p>
+				<h2><?php esc_html_e( 'Qué frena el puntaje', 'optimizador-pro' ); ?></h2>
+				<p><?php esc_html_e( 'Mide con Google (lo mismo que pagespeed.web.dev) y te dice cuántos puntos perdés, por qué y qué plugin o archivo lo causa. El puntaje cambia entre mediciones: medí 2 o 3 veces antes de sacar conclusiones.', 'optimizador-pro' ); ?></p>
+				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="opro-why-page"><input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG ); ?>"><input type="hidden" name="tab" value="pagespeed"><label for="opro-why-url"><?php esc_html_e( 'Página', 'optimizador-pro' ); ?></label> <input type="url" id="opro-why-url" name="pagina" list="opro-why-urls" value="<?php echo esc_attr( $page ); ?>"><datalist id="opro-why-urls"><?php foreach ( OPRO_Weight::targets() as $t ) { echo '<option value="' . esc_attr( $t['url'] ) . '">' . esc_html( $t['label'] ) . '</option>'; } ?></datalist> <button class="button"><?php esc_html_e( 'Ver', 'optimizador-pro' ); ?></button></form>
 				<?php if ( ! OPRO_Settings::get( 'psi_key' ) ) : ?>
-					<p class="opro-muted"><?php esc_html_e( 'Sin clave de API funciona con un límite bajo de consultas. Podés cargar una clave gratuita en Ajustes.', 'optimizador-pro' ); ?></p>
+					<p><strong><?php esc_html_e( 'Falta la clave gratuita de Google.', 'optimizador-pro' ); ?></strong> <?php esc_html_e( 'Sin ella, Google casi siempre rechaza la medición. La misma sirve para todos tus sitios.', 'optimizador-pro' ); ?> <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noopener"><?php esc_html_e( 'Pedirla a Google', 'optimizador-pro' ); ?></a> · <a href="<?php echo esc_url( OPRO_Onboarding::tab_url( 'ajustes' ) ); ?>"><?php esc_html_e( 'Cargarla en Ajustes', 'optimizador-pro' ); ?></a></p>
 				<?php endif; ?>
 			</div>
 			<div class="opro-hero-actions">
@@ -4513,7 +4517,16 @@ class OPRO_Admin {
 			</div>
 		</div>
 		<div id="opro-progress" class="opro-progress" role="status" aria-live="polite" hidden><span class="spinner is-active"></span><span class="opro-progress-text"></span></div>
-		<?php OPRO_RUM::render(); ?>
+		<?php
+		$open = true;
+		foreach ( array( 'mobile' => __( 'Móvil', 'optimizador-pro' ), 'desktop' => __( 'Escritorio', 'optimizador-pro' ) ) as $key => $title ) {
+			if ( ! empty( $saved[ $key ] ) ) {
+				OPRO_Why::card( $saved[ $key ], $title, $open );
+				$open = false;
+			}
+		}
+		OPRO_RUM::render();
+		?>
 		<div class="opro-psi-grid">
 		<?php
 		foreach ( array( 'mobile' => __( 'Móvil', 'optimizador-pro' ), 'desktop' => __( 'Escritorio', 'optimizador-pro' ) ) as $key => $title ) {

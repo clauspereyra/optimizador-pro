@@ -76,8 +76,12 @@
 		btn.addEventListener('click', function () {
 			lockButtons(true);
 			progress(OPRO.i18n.psi);
-			post('opro_pagespeed', { strategy: btn.getAttribute('data-strategy') }).then(function () {
-				window.location.reload();
+			var u = document.getElementById('opro-why-url');
+			post('opro_pagespeed', { strategy: btn.getAttribute('data-strategy'), url: u ? u.value : '' }).then(function () {
+				if (!u) { window.location.reload(); return; }
+				var to = new URL(window.location.href);
+				to.searchParams.set('pagina', u.value);
+				window.location.href = to.href;
 			}).catch(function (e) {
 				progress(false);
 				lockButtons(false);

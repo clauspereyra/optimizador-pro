@@ -1,10 +1,10 @@
 {
     "plugin": "optimizador-pro",
-    "version": "2.18.1",
+    "version": "2.19.0",
     "files": {
         "assets/admin.css": "2ab5fd7b5ef9af7806633a950d71f2e748a9eb6b865ee6bb8ad6f5d0db2e9406",
-        "assets/admin.js": "4d8cfd6a16dc32aa1b8b76d89f56ec4a92bc97b101de9a76408cdca8e08e883f",
-        "assets/diseno.css": "101cb65d7fdee43ba93f5a70460f1b6a289aee4c8f9e44b85151f3a6344735c6",
+        "assets/admin.js": "48607342fbe7fb28aad9a57ee30a92e1ec5c022d9e6f764d7f68838c4ba13467",
+        "assets/diseno.css": "17565e28b1500f1782ca7d0416261b7b8e74b193ef8c0812419808962efe1516",
         "assets/fuentes/LICENCIA-figtree.txt": "140d37233e7f3ce7313798befa9600893bcceaf41a55fa0fa5ad52f7f657a268",
         "assets/fuentes/LICENCIA-iconos-lucide.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
         "assets/fuentes/figtree-ext.woff2": "fac68380bc09a878cffd6b3f6fdc69999204ba9e1ca6e97346cc3711928374cf",
@@ -31,7 +31,7 @@
         "includes/class-opro-admin-space.php": "6344e6c25fe57c5e48d4ff39b124ce4398081482017a2dac5a72b0dfbe41d140",
         "includes/class-opro-admin-updates.php": "09868908f17cc80861ec367adb593195f6544020a522d9e9c9b7a7e072f08006",
         "includes/class-opro-admin-visibility.php": "3c3e39ed445603abc90993024a3e6e7852b53619058900bb6ccc7d7076815aff",
-        "includes/class-opro-admin.php": "683c6154adf90b85c62c154e5b24ac8187782df406b4cf5901e5073802c2c4f5",
+        "includes/class-opro-admin.php": "7322ea55b1f2b6ceb9a3be753fb72fb3894d2aa2a503a0bf727e81d09efeeb0f",
         "includes/class-opro-aeo.php": "4fb8f85785ef5bd40f2153a49e98ecc056bfb5fa1714fb38dc63da2ee170c6db",
         "includes/class-opro-ai.php": "42583ef764e8356778eac8220852241a7971fd8944044d70766f0ef13e89eca9",
         "includes/class-opro-alerts.php": "0dae41bb66bcc91cb0dca992fe7deb55896006a7f6c97d738194eccf8d8c1d35",
@@ -70,7 +70,7 @@
         "includes/class-opro-optimizations.php": "475343b1af00634edf41a123d0c580631eda2a68c7e87956c7e20cbcb953df4e",
         "includes/class-opro-pagecache.php": "7c6ebd843ba17e1ad28bf681530ca16fbec283e6ca6d7189e8c51a75d5398aaa",
         "includes/class-opro-pages.php": "47ba85c01603d20f0045b46bc853cb0c25fcfc919324d0de08199c9b38dfd745",
-        "includes/class-opro-pagespeed.php": "4abf6065c3889c7667815880d159ce9d96b558dcb547f9317d4c781a982d8c33",
+        "includes/class-opro-pagespeed.php": "1906808177a0c4b8398b9c188e6df50299f5b3d026c97aa8bb29467e3bf8d785",
         "includes/class-opro-pilot.php": "e68825e7c7c5cf90af6c320ec21f077ec479a246df635045eb580c4e4de1231a",
         "includes/class-opro-plan.php": "31a7fd66537f194143244d04a1f7e72e3361e079fe89b818c634b38e41a25fac",
         "includes/class-opro-redirects.php": "b7325c3baab972f062e6eded7d49c04ff917afec1e2be2f5003253762f82382e",
@@ -98,13 +98,14 @@
         "includes/class-opro-visibility.php": "a952aa1ad13f999dfefee78851582666c1e05a2a2fd5a7ab134d08245c61f44b",
         "includes/class-opro-webp.php": "700ff7a49a7c3e8d480b4d1fad5ca5df81365930a12d84c9505751f4f71e886b",
         "includes/class-opro-weight.php": "297e5ad7c02790a3c7a537dd74b7b6bc55c98cbab7ac9d073edeb67423ff21b1",
+        "includes/class-opro-why.php": "903b5a2ae8cfa752843a55e88359c8d32bc7d422c52e10ecfbb1d9af258b66e6",
         "includes/class-opro-widgets.php": "bb3be3e34b1fc1bffd0b865715739fa0f63b6f60f8c32655994a88f7f9dd2030",
         "includes/class-opro-woo.php": "77e629976c54ff39c320fc9ce152ede130882927441794e232efbccf776aef52",
         "includes/index.php": "bd48c24ce4500e60d2524571756787283f0d3fbfa50b116331309c09773f0cd1",
         "includes/restaurador-plantilla.php": "9d1ca68f9b36c30c63060ccd9474988142f382d286465eba3fa4ba198f7c305f",
         "index.php": "bd48c24ce4500e60d2524571756787283f0d3fbfa50b116331309c09773f0cd1",
-        "optimizador-pro.php": "95a591be8916431168afbf6f8d762bb939f57d692886b2593ede7ce1fc5865c5",
-        "readme.txt": "d829362fc05eedab05c648761dbb73339f36e12d638d18f3909a1230e42b592c",
-        "uninstall.php": "064ca5651f3d87ae866e6764a449e68c1f6e5c05cc10b2df948466bf397d25d2"
+        "optimizador-pro.php": "28fd2869788a1a44b172d49f1efac0eead345b13920438ea1d27c877e0924cf6",
+        "readme.txt": "0c83f4a9af80a67c8effcba80e3ff9306eb27d368dd7268e41bccdb88efd0157",
+        "uninstall.php": "977d7086084f58ec8506dd07e9b7cf580e7e36b12f1c5afe7860922b72164301"
     }
 }
